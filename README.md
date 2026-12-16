@@ -1,0 +1,65 @@
+# Realme GT Neo 2 (`RMX3370` / `bitra`) — Build, Flash & Recovery Toolkit
+
+Self-contained scripts, manifests, configs, and recovery notes for **Realme GT Neo 2 (`RMX3370RU` / `bitra`)** running **Android 13 / Realme UI 4.0 (`RMX3370_13.1.0.1100`)**, Linux `4.19.157`.
+
+- **Kernel Repository:** [`hongphong5115/android_kernel_realme_sm8250`](https://github.com/hongphong5115/android_kernel_realme_sm8250)
+- **Prebuilt Kernel Zips, Boot/DTBO/VBMeta Images & SHA-256 Checksums:** [GitHub Releases (`v4.19.157-rui4-sukisu-kpm`)](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-kpm)
+
+---
+
+## What Is Included
+
+| Path | Purpose |
+| :--- | :--- |
+| [tools/edl/edl_flash.py](tools/edl/edl_flash.py) | Fast-polling (`0.15s`) Qualcomm EDL 9008 flasher using QPST `QSaharaServer.exe` & `fh_loader.exe` (beats the 10-second EDL Sahara timeout) |
+| [edl/rawprogram_phase1_test.xml](edl/rawprogram_phase1_test.xml) | EDL LUN4 XML to flash custom `boot.img`, disabled `vbmeta*`, and stock `dtbo.img` |
+| [edl/rawprogram_restore_stock.xml](edl/rawprogram_restore_stock.xml) | EDL LUN4 XML to restore stock `boot.img` & `dtbo.img` |
+| [anykernel/anykernel.sh](anykernel/anykernel.sh) | Verified Image-only AnyKernel3 script for RMX3370 (preserves stock `dtb` & `dtbo`) |
+| [stock/stock.config](stock/stock.config) | Extracted stock `/proc/config.gz` (`RMX3370_13.1.0.1100`, 6,648 lines) |
+| [stock/boot_info.txt](stock/boot_info.txt) | Exact `unpack_bootimg` v2 header layout & cmdline |
+| [stock/boot_mkbootimg_args.example.txt](stock/boot_mkbootimg_args.example.txt) | Portable `mkbootimg.py` flags to repack a v2 `boot.img` matching stock |
+| [fixes/icm4x6xa_0_platform.orient.fixed](fixes/icm4x6xa_0_platform.orient.fixed) | Sensor orientation fix (`+x, -y, -z`) for inverted Z-axis after CN→RU conversion |
+| [scripts/setup_tools.ps1](scripts/setup_tools.ps1) | Downloads Windows `platform-tools`, `payload-dumper-go`, `AnyKernel3`, `mkbootimg`, and `kptools-linux` + `kpimg` into `tools/` |
+| [scripts/setup_wsl_toolchain.sh](scripts/setup_wsl_toolchain.sh) | Installs Ubuntu 22.04 build deps, ZyC Clang `10.0.1-20220724`, and clones the kernel repo |
+| [scripts/build_and_pack.sh](scripts/build_and_pack.sh) | One-command kernel build, `kpimg v0xe00` patch, and Image-only AnyKernel3 packaging |
+
+---
+
+## Quick Setup (Clean Machine)
+
+1. **Populate local Windows tools:**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\setup_tools.ps1
+   ```
+2. **Setup Ubuntu 22.04 WSL2 toolchain & clone kernel:**
+   ```bash
+   bash ./scripts/setup_wsl_toolchain.sh
+   ```
+3. **Build & package KPM-enabled AnyKernel3 zip:**
+   ```bash
+   bash ./scripts/build_and_pack.sh
+   ```
+
+---
+
+## Flashing Rules & Critical Warnings
+
+### 1. TWRP Flashing (`adb reboot recovery`)
+- **NEVER write or `adb push` files to `/sdcard/` or `/data/` while booted in TWRP.** TWRP runs a newer kernel that creates F2FS inodes with `i_extra_isize = 48`, whereas Android 13 Linux `4.19.157` enforces `max: 36` and aborts with `EUCLEAN (Structure needs cleaning)` — making Windows MTP appear empty.
+- Always push zips to RAM (`/tmp/`), flash, and unmount `/data` if mounted before rebooting:
+  ```powershell
+  .\tools\platform-tools\adb.exe push .\out\realmeNeo2-rui4-sukisu-susfs-nomount-kpm-4.19.157.zip /tmp/kernel.zip
+  .\tools\platform-tools\adb.exe shell "twrp install /tmp/kernel.zip"
+  .\tools\platform-tools\adb.exe reboot
+  ```
+- Keep AnyKernel3 packages **Image-only** (do not replace stock `dtb` or `dtbo`).
+
+### 2. EDL 9008 Recovery (`tools/edl/edl_flash.py`)
+- Proprietary Qualcomm/OPLUS Sahara Firehose binaries are **not** included in this repository. Place your device's programmer at `tools\edl\prog_firehose_ddr4_fwupdate.elf` and ensure QPST is installed (`C:\Program Files (x86)\Qualcomm\QPST\bin`).
+- Because RMX3370 EDL times out after ~10 seconds without Sahara activity, start the polling script **before** entering 9008 mode:
+  ```powershell
+  python .\tools\edl\edl_flash.py --search-path .\out\edl_flash --xml rawprogram_restore_stock.xml --reset
+  ```
+
+### 3. CN (`21615`) → RU (`21619`) Inverted Camera / Accelerometer Fix
+If the accelerometer Z-axis reads `-9.89` when lying face-up and Camera UI renders upside-down (`icm4x6xa`), back up `/mnt/vendor/persist/sensors/registry/registry/icm4x6xa_0_platform.orient` outside the registry directory, copy `fixes/icm4x6xa_0_platform.orient.fixed` in its place (`chown system:system`, `chmod 600`, `chcon u:object_r:vendor_persist_sensors_file:s0`), and reboot Android so the ADSP sensor hub reloads it.
