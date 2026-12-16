@@ -1,0 +1,26 @@
+# Local WSL2 image, build outputs, stock binary dumps, and external tools
+wsl/
+out/
+stock/*.img
+stock/unpacked/
+stock/boot_mkbootimg_args.txt
+
+# Proprietary Qualcomm/OPLUS Firehose loader & EDL runtime trace logs
+tools/edl/*.elf
+tools/edl/port_trace.txt
+
+# Self-contained downloaded binaries (populated by scripts/setup_tools.ps1)
+tools/platform-tools/
+tools/payload-dumper-go/
+tools/AnyKernel3/
+tools/mkbootimg/
+tools/kpm/
+
+# Python / temp / binary artifacts
+__pycache__/
+*.pyc
+*.log
+*.img
+*.zip
+*.vhdx
+*.tar.gz

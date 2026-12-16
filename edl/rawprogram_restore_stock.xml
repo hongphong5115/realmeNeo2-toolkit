@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<data>
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="boot_stock.img" label="boot" num_partition_sectors="24576" partofsingleimage="false" physical_partition_number="4" read_back_verify="false" size_in_KB="98304.0" sparse="false" start_byte_hex="0x13606000" start_sector="79366" />
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="vbmeta_system_disabled.img" label="vbmeta_system" num_partition_sectors="16" partofsingleimage="false" physical_partition_number="4" read_back_verify="false" size_in_KB="64.0" sparse="false" start_byte_hex="0x1973a000" start_sector="104250" />
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="vbmeta_vendor_disabled.img" label="vbmeta_vendor" num_partition_sectors="16" partofsingleimage="false" physical_partition_number="4" read_back_verify="false" size_in_KB="64.0" sparse="false" start_byte_hex="0x1974a000" start_sector="104266" />
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="vbmeta_disabled.img" label="vbmeta" num_partition_sectors="16" partofsingleimage="false" physical_partition_number="4" read_back_verify="false" size_in_KB="64.0" sparse="false" start_byte_hex="0x1975a000" start_sector="104282" />
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="dtbo_stock.img" label="dtbo" num_partition_sectors="6144" partofsingleimage="false" physical_partition_number="4" read_back_verify="false" size_in_KB="24576.0" sparse="false" start_byte_hex="0x1976a000" start_sector="104298" />
+</data>
