@@ -13,10 +13,15 @@ OUT_ZIP="${OUT_ZIP:-$WIN_ROOT/out/realmeNeo2-rui4-sukisu-susfs-nomount-kpm-4.19.
 export PATH="$TOOLCHAIN_DIR/bin:$PATH"
 cd "$KERNEL_DIR"
 
-echo "[1/4] Configuring vendor/kona-perf_defconfig..."
+echo "[1/4] Configuring vendor/kona-perf_defconfig & installing UAPI headers (for KSU_PREINIT)..."
 make O=out ARCH=arm64 CC=clang LD=ld.lld \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-  vendor/kona-perf_defconfig
+  vendor/kona-perf_defconfig < /dev/null
+make O=out ARCH=arm64 CC=clang LD=ld.lld \
+  CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+  olddefconfig < /dev/null
+make O=out ARCH=arm64 headers_install < /dev/null || true
+test -f out/usr/include/linux/unistd.h
 
 echo "[2/4] Building kernel Image..."
 make -j"$(nproc)" O=out ARCH=arm64 CC=clang LD=ld.lld \

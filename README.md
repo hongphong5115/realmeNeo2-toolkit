@@ -3,7 +3,10 @@
 Self-contained scripts, manifests, configs, and recovery notes for **Realme GT Neo 2 (`RMX3370RU` / `bitra`)** running **Android 13 / Realme UI 4.0 (`RMX3370_13.1.0.1100`)**, Linux `4.19.157`.
 
 - **Kernel Repository:** [`hongphong5115/android_kernel_realme_sm8250`](https://github.com/hongphong5115/android_kernel_realme_sm8250)
-- **Prebuilt Kernel Zips, Boot/DTBO/VBMeta Images & SHA-256 Checksums:** [GitHub Releases (`v4.19.157-rui4-sukisu-kpm`)](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-kpm)
+- **Prebuilt Kernel Releases (Zips, `boot.img`, Stock `dtbo`/`vbmeta` & SHA-256):**
+  - **Latest — Full 4.19 SukiSU-Nova Backport (`feat/sukisu-nova-419-full`):** [`v4.19.157-rui4-sukisu-419-full`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-419-full) *(Full 1:1 `selinux_hide` on `struct selinux_ss`, `KSU_PREINIT`, `cpu_spoof` 4.19 fixes, `avc_spoof`, KPM `kpimg v0xe00`, SUSFS `v2.4.0`, NoMount `v2.3.1`)*
+  - **Stable Baseline (`feat/sukisu-nova-susfs-nomount`):** [`v4.19.157-rui4-sukisu-kpm`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-kpm)
+  - **Clean 1:1 Stock-Aligned (`feat/bitra-rui4-clean`):** [`v4.19.157-rui4-1to1-clean`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-1to1-clean)
 
 ---
 
@@ -46,10 +49,11 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 
 ### 1. TWRP Flashing (`adb reboot recovery`)
 - **NEVER write or `adb push` files to `/sdcard/` or `/data/` while booted in TWRP.** TWRP runs a newer kernel that creates F2FS inodes with `i_extra_isize = 48`, whereas Android 13 Linux `4.19.157` enforces `max: 36` and aborts with `EUCLEAN (Structure needs cleaning)` — making Windows MTP appear empty.
-- Always push zips to RAM (`/tmp/`), flash, and unmount `/data` if mounted before rebooting:
+- Always push zips to RAM (`/tmp/`), flash, delete `/data/media/0/TWRP` and `/data/recovery`, `sync`, and unmount `/data` before rebooting:
   ```powershell
-  .\tools\platform-tools\adb.exe push .\out\realmeNeo2-rui4-sukisu-susfs-nomount-kpm-4.19.157.zip /tmp/kernel.zip
+  .\tools\platform-tools\adb.exe push .\out\realmeNeo2-rui4-sukisu-419-full-4.19.157.zip /tmp/kernel.zip
   .\tools\platform-tools\adb.exe shell "twrp install /tmp/kernel.zip"
+  .\tools\platform-tools\adb.exe shell "rm -rf /data/media/0/TWRP /data/recovery; sync; umount /data 2>/dev/null || umount -l /data 2>/dev/null || true"
   .\tools\platform-tools\adb.exe reboot
   ```
 - Keep AnyKernel3 packages **Image-only** (do not replace stock `dtb` or `dtbo`).
