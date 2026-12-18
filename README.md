@@ -25,6 +25,8 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 | [scripts/setup_tools.ps1](scripts/setup_tools.ps1) | Downloads Windows `platform-tools`, `payload-dumper-go`, `AnyKernel3`, `mkbootimg`, and `kptools-linux` + `kpimg` into `tools/` |
 | [scripts/setup_wsl_toolchain.sh](scripts/setup_wsl_toolchain.sh) | Installs Ubuntu 22.04 build deps, ZyC Clang `10.0.1-20220724`, and clones the kernel repo |
 | [scripts/build_and_pack.sh](scripts/build_and_pack.sh) | One-command kernel build, `kpimg v0xe00` patch, and Image-only AnyKernel3 packaging |
+| [modules/soter_remover](modules/soter_remover/module.prop) | Systemless KernelSU + NoMount VFS Soter remover (`soterctl`, App/HAL whiteouts, VINTF XML strip, native `ctl.stop`, zero `resetprop`) |
+| [scripts/build_soter_remover.sh](scripts/build_soter_remover.sh) | Packages `modules/soter_remover/` into `out/modules/soter_remover-v1.0.0.zip` + `SHA256SUMS.txt` |
 
 ---
 
@@ -67,3 +69,26 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 
 ### 3. CN (`21615`) → RU (`21619`) Inverted Camera / Accelerometer Fix
 If the accelerometer Z-axis reads `-9.89` when lying face-up and Camera UI renders upside-down (`icm4x6xa`), back up `/mnt/vendor/persist/sensors/registry/registry/icm4x6xa_0_platform.orient` outside the registry directory, copy `fixes/icm4x6xa_0_platform.orient.fixed` in its place (`chown system:system`, `chmod 600`, `chcon u:object_r:vendor_persist_sensors_file:s0`), and reboot Android so the ADSP sensor hub reloads it.
+
+### 4. Systemless Soter Removal (`modules/soter_remover` + SuSFS)
+- **Build module zip:**
+  ```bash
+  bash ./scripts/build_soter_remover.sh
+  ```
+  Outputs `out/modules/soter_remover-v1.0.0.zip` and `out/modules/SHA256SUMS.txt`.
+- **Two-layer hiding (zero `resetprop`, zero bind-mount, zero `cryptoeng` crash-loop):**
+  1. **NoMount VFS (`soter_remover` module):** Globally whites out `/system_ext/app/SoterService` + 5 HAL files, redirects stripped `/vendor/etc/vintf/manifest.xml` and `/system/etc/vintf/compatibility_matrix.device.xml`, and stops `soter-1-0` natively (`ctl.stop`). Check live status anytime with `su -c soterctl status`.
+  2. **SuSFS `SUS Paths` (app UID `>= 10000` only):** Add these **11 paths** in **SukiSU-Nova → SuSFS → `SUS Paths`** (with `Auto Start` enabled) so detectors cannot see the client stubs or firmware while `/odm/bin/hw/vendor.oplus.hardware.cryptoeng@1.0-service` stays healthy:
+     ```text
+     /vendor/lib/vendor.qti.hardware.soter@1.0.so
+     /vendor/lib64/vendor.qti.hardware.soter@1.0.so
+     /vendor/firmware_mnt/image/soter64.mdt
+     /vendor/firmware_mnt/image/soter64.b00
+     /vendor/firmware_mnt/image/soter64.b01
+     /vendor/firmware_mnt/image/soter64.b02
+     /vendor/firmware_mnt/image/soter64.b03
+     /vendor/firmware_mnt/image/soter64.b04
+     /vendor/firmware_mnt/image/soter64.b05
+     /vendor/firmware_mnt/image/soter64.b06
+     /vendor/firmware_mnt/image/soter64.b07
+     ```
