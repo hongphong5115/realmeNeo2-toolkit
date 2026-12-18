@@ -4,7 +4,7 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 
 - **Kernel Repository:** [`hongphong5115/android_kernel_realme_sm8250`](https://github.com/hongphong5115/android_kernel_realme_sm8250)
 - **Prebuilt Kernel Releases (Zips, `boot.img`, Stock `dtbo`/`vbmeta` & SHA-256):**
-  - **Latest — Full 4.19 SukiSU-Nova Backport `r5` (`feat/sukisu-nova-419-full`):** [`v4.19.157-rui4-sukisu-419-full-r5`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-419-full-r5) *(1:1 stock RMX3370 `/proc/version` banner `#1 SMP PREEMPT Mon Oct 14 18:50:16 CST 2024`, NoMount `v2.4.0` [protocol `24`], all 11 Teamwork audit fixes, `0` leaked `/proc/kallsyms` symbols + 4 restored core symbols, KPM `kpimg v0xe00`, SUSFS `v2.4.0`)*
+  - **Latest — Full 4.19 SukiSU-Nova Backport `r6` (`feat/sukisu-nova-419-full`):** [`v4.19.157-rui4-sukisu-419-full-r6`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-419-full-r6) *(AnyKernel3 zip auto-disables AVB 2.0 `flags |= 0x02` on `vbmeta*` in TWRP before flashing, 1:1 stock RMX3370 `/proc/version` banner `#1 SMP PREEMPT Mon Oct 14 18:50:16 CST 2024`, NoMount `v2.4.0` [protocol `24`], all 11 Teamwork audit fixes, `0` leaked `/proc/kallsyms` symbols + 4 restored core symbols, KPM `kpimg v0xe00`, SUSFS `v2.4.0`)*
   - **Stable Baseline (`feat/sukisu-nova-susfs-nomount`):** [`v4.19.157-rui4-sukisu-kpm`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-kpm)
   - **Clean 1:1 Stock-Aligned (`feat/bitra-rui4-clean`):** [`v4.19.157-rui4-1to1-clean`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-1to1-clean)
 
