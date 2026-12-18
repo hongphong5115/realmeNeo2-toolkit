@@ -24,10 +24,15 @@ make O=out ARCH=arm64 headers_install < /dev/null || true
 test -f out/usr/include/linux/unistd.h
 
 echo "[2/4] Building kernel Image..."
+export KBUILD_BUILD_VERSION="${KBUILD_BUILD_VERSION:-1}"
+export KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-Mon Oct 14 18:50:16 CST 2024}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-root}"
+export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-dg02-pool06-kvm9}"
+export KBUILD_BUILD_COMPILER="${KBUILD_BUILD_COMPILER:-clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315}"
 make -j"$(nproc)" O=out ARCH=arm64 CC=clang LD=ld.lld \
   AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-  KBUILD_BUILD_USER=realmeNeo2 KBUILD_BUILD_HOST=wsl2 Image
+  Image
 
 IMAGE_PATH="$KERNEL_DIR/out/arch/arm64/boot/Image"
 mkdir -p /tmp/kpm_build "$WIN_ROOT/out/raw"
