@@ -4,7 +4,7 @@
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=Realme GT Neo 2 RUI4 SukiSU-Nova + SUSFS v2.4.0 + NoMount + KPM + CPU-Spoof
+kernel.string=Realme GT Neo 2 RUI4 SukiSU-Nova + SUSFS v2.4.0 + NoMount v2.4.0 + KPM + Auto-AVB2
 do.devicecheck=0
 do.modules=0
 do.systemless=0

@@ -17,14 +17,14 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 | [tools/edl/edl_flash.py](tools/edl/edl_flash.py) | Fast-polling (`0.15s`) Qualcomm EDL 9008 flasher using QPST `QSaharaServer.exe` & `fh_loader.exe` (beats the 10-second EDL Sahara timeout) |
 | [edl/rawprogram_phase1_test.xml](edl/rawprogram_phase1_test.xml) | EDL LUN4 XML to flash custom `boot.img`, disabled `vbmeta*`, and stock `dtbo.img` |
 | [edl/rawprogram_restore_stock.xml](edl/rawprogram_restore_stock.xml) | EDL LUN4 XML to restore stock `boot.img` & `dtbo.img` |
-| [anykernel/anykernel.sh](anykernel/anykernel.sh) | Verified Image-only AnyKernel3 script for RMX3370 (preserves stock `dtb` & `dtbo`) |
+| [anykernel/anykernel.sh](anykernel/anykernel.sh) | Verified Image-only AnyKernel3 script for RMX3370 (preserves stock `dtb` & `dtbo`, auto-disables AVB 2.0 `flags \|= 0x02` on `vbmeta*` in TWRP before flashing) |
 | [stock/stock.config](stock/stock.config) | Extracted stock `/proc/config.gz` (`RMX3370_13.1.0.1100`, 6,648 lines) |
 | [stock/boot_info.txt](stock/boot_info.txt) | Exact `unpack_bootimg` v2 header layout & cmdline |
 | [stock/boot_mkbootimg_args.example.txt](stock/boot_mkbootimg_args.example.txt) | Portable `mkbootimg.py` flags to repack a v2 `boot.img` matching stock |
 | [fixes/icm4x6xa_0_platform.orient.fixed](fixes/icm4x6xa_0_platform.orient.fixed) | Sensor orientation fix (`+x, -y, -z`) for inverted Z-axis after CN→RU conversion |
 | [scripts/setup_tools.ps1](scripts/setup_tools.ps1) | Downloads Windows `platform-tools`, `payload-dumper-go`, `AnyKernel3`, `mkbootimg`, and `kptools-linux` + `kpimg` into `tools/` |
 | [scripts/setup_wsl_toolchain.sh](scripts/setup_wsl_toolchain.sh) | Installs Ubuntu 22.04 build deps, ZyC Clang `10.0.1-20220724`, and clones the kernel repo |
-| [scripts/build_and_pack.sh](scripts/build_and_pack.sh) | One-command kernel build, `kpimg v0xe00` patch, and Image-only AnyKernel3 packaging |
+| [scripts/build_and_pack.sh](scripts/build_and_pack.sh) | One-command kernel build (1:1 stock RMX3370 banner + `KSU_PREINIT`), `kpimg v0xe00` patch, and Image-only AnyKernel3 packaging |
 
 ---
 

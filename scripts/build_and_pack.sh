@@ -8,7 +8,7 @@ BASE_DIR="${BASE_DIR:-$HOME/realmeNeo2}"
 KERNEL_DIR="${KERNEL_DIR:-$BASE_DIR/kernel}"
 TOOLCHAIN_DIR="${TOOLCHAIN_DIR:-$BASE_DIR/toolchain/clang-10}"
 ENABLE_KPM="${ENABLE_KPM:-1}"
-OUT_ZIP="${OUT_ZIP:-$WIN_ROOT/out/realmeNeo2-rui4-sukisu-susfs-nomount-kpm-4.19.157.zip}"
+OUT_ZIP="${OUT_ZIP:-$WIN_ROOT/out/realmeNeo2-rui4-sukisu-419-full-4.19.157.zip}"
 
 export PATH="$TOOLCHAIN_DIR/bin:$PATH"
 cd "$KERNEL_DIR"
