@@ -4,7 +4,7 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 
 - **Kernel Repository:** [`hongphong5115/android_kernel_realme_sm8250`](https://github.com/hongphong5115/android_kernel_realme_sm8250)
 - **Prebuilt Kernel Releases (Zips, `boot.img`, Stock `dtbo`/`vbmeta` & SHA-256):**
-  - **Latest — Full 4.19 SukiSU-Nova Backport (`feat/sukisu-nova-419-full`):** [`v4.19.157-rui4-sukisu-419-full`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-419-full) *(Full 1:1 `selinux_hide` on `struct selinux_ss`, `KSU_PREINIT`, `cpu_spoof` 4.19 fixes, `avc_spoof`, KPM `kpimg v0xe00`, SUSFS `v2.4.0`, NoMount `v2.3.1`)*
+  - **Latest — Full 4.19 SukiSU-Nova Backport `r2` (`feat/sukisu-nova-419-full`):** [`v4.19.157-rui4-sukisu-419-full-r2`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-419-full-r2) *(Full 1:1 `selinux_hide` + `inode_setxattr` + `status->sequence` freeze, `KSU_PREINIT`, `cpu_spoof` 4.19 fixes, `avc_spoof`, `CMD_SUSFS_SET_SUS_PATH_UID_FILTER`, cred-leak fix, `0` leaked `/proc/kallsyms` symbols, KPM `kpimg v0xe00`, SUSFS `v2.4.0`, NoMount `v2.3.1`)*
   - **Stable Baseline (`feat/sukisu-nova-susfs-nomount`):** [`v4.19.157-rui4-sukisu-kpm`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-sukisu-kpm)
   - **Clean 1:1 Stock-Aligned (`feat/bitra-rui4-clean`):** [`v4.19.157-rui4-1to1-clean`](https://github.com/hongphong5115/android_kernel_realme_sm8250/releases/tag/v4.19.157-rui4-1to1-clean)
 
