@@ -1,9 +1,11 @@
 package org.susfs.manager
 
+import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
@@ -134,6 +136,12 @@ private fun SuSFSApp(
     }
 
     LaunchedEffect(Unit) { reloadAll() }
+
+    val hasOpenDialog = showSlotDlg || showResetAllDlg || pathDlgState != null ||
+        appPickerState != null || kstatStaticEdit.first || resetDlgState != null || pendingRestore != null
+    BackHandler(enabled = !hasOpenDialog) {
+        (context as? Activity)?.finish()
+    }
 
     // ---- Dialogs ----
     SlotInfoDialog(
