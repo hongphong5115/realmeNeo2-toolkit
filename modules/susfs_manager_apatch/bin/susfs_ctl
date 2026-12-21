@@ -472,7 +472,7 @@ cmd_status() {
     printf '  "loaded": %s,\n' "$loaded"
     printf '  "version": "%s",\n' "$(json_escape "$ver")"
     printf '  "variant": "%s",\n' "$(json_escape "$var")"
-    printf '  "implementation": "APatch KPM (susfs_v240)",\n'
+    printf '  "implementation": "KPM",\n'
     printf '  "activeSlot": "%s",\n' "$(json_escape "$slot")"
     printf '  "kernelRelease": "%s",\n' "$(json_escape "$krel")"
     printf '  "kernelVersion": "%s",\n' "$(json_escape "$kver")"

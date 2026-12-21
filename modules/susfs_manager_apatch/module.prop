@@ -1,6 +1,6 @@
 id=susfs_manager_apatch
-name=SuSFS Manager (APatch)
+name=SuSFS
 version=v2.4.0
 versionCode=2400
 author=hongphong5115
-description=Clean-room Simonpunk SuSFS v2.4.0 manager & 1:1 SukiSU-Nova WebUI (Miuix + Material 3) for APatch on RMX3370RU.
+description=SuSFS v2.4.0 for APatch.

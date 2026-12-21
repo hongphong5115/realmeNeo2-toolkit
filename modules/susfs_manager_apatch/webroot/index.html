@@ -8,34 +8,35 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-title">
-      <span id="app-title">SuSFS</span>
-      <span class="topbar-badge" id="ver-badge">v2.4.0</span>
-    </div>
-    <div class="topbar-actions">
-      <button class="pill-btn" id="btn-theme" title="Switch UI Theme">Miuix</button>
-      <button class="pill-btn" id="btn-lang" title="Switch Language">EN</button>
-      <button class="pill-btn" id="btn-refresh" title="Refresh">↻</button>
-    </div>
+    <h1 class="topbar-title" id="app-title">SuSFS</h1>
+    <button class="icon-btn" id="btn-menu" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+    </button>
   </header>
 
   <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
 
   <main class="container">
-    <div id="kpm-warning" class="banner danger" style="display:none;"></div>
+    <div id="kpm-error" class="error-card" style="display:none;"></div>
 
     <div class="card flush">
-      <div class="dropdown-row">
-        <label for="tab-select" id="tab-select-label">SuSFS Configuration</label>
-        <select class="select" id="tab-select"></select>
-      </div>
+      <button class="pref-row" id="tab-dropdown-btn" type="button">
+        <span class="pref-title" id="tab-dropdown-title">SuSFS Configuration</span>
+        <span class="pref-right">
+          <span id="tab-dropdown-val">Basic Settings</span>
+          <svg viewBox="0 0 24 24"><path d="M12 5.83 15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z"/></svg>
+        </span>
+      </button>
     </div>
 
     <div id="tab-content" style="display:flex;flex-direction:column;gap:12px;"></div>
   </main>
 
-  <div class="modal-backdrop" id="modal-backdrop">
-    <div class="modal" id="modal-box"></div>
+  <div class="popup-backdrop" id="popup-backdrop">
+    <div class="popup-menu" id="popup-menu"></div>
+  </div>
+  <div class="dialog-backdrop" id="dialog-backdrop">
+    <div class="dialog" id="dialog-box"></div>
   </div>
   <div class="toast" id="toast"></div>
 
