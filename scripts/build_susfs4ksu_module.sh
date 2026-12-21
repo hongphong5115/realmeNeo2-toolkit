@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Package modules/susfs_manager_apatch + out/bin/ksu_susfs into APatch flashable ZIP
+# Package modules/susfs4ksu + out/bin/ksu_susfs into APatch flashable ZIP (no webroot)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-MOD_SRC="$WIN_ROOT/modules/susfs_manager_apatch"
+MOD_SRC="$WIN_ROOT/modules/susfs4ksu"
 CLI_BIN="$WIN_ROOT/out/bin/ksu_susfs"
 OUT_DIR="$WIN_ROOT/out/modules"
-ZIP_NAME="susfs_manager_apatch-v2.4.0.zip"
+ZIP_NAME="susfs4ksu-v2.4.0.zip"
 
 if [ ! -f "$CLI_BIN" ]; then
     echo "ERROR: $CLI_BIN not found. Run scripts/build_ksu_susfs.sh first." >&2
@@ -15,12 +15,11 @@ if [ ! -f "$CLI_BIN" ]; then
 fi
 
 mkdir -p "$OUT_DIR"
-STAGE="/tmp/susfs_manager_apatch_stage"
+STAGE="/tmp/susfs4ksu_stage"
 rm -rf "$STAGE"
 cp -a "$MOD_SRC" "$STAGE"
 cp "$CLI_BIN" "$STAGE/bin/ksu_susfs"
 
-# Enforce LF line endings on all scripts & module.prop
 for f in "$STAGE/module.prop" "$STAGE/"*.sh "$STAGE/bin/susfs_ctl"; do
     sed -i 's/\r$//' "$f"
 done

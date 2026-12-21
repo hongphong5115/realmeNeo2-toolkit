@@ -3,7 +3,7 @@
 # Manages /data/adb/susfs_manager/{config.json,config.env}, 4-stage boot apply,
 # FSUS v1 legacy import, SukiSU-Nova JSON backup/restore, and Slot Info.
 
-MODDIR="/data/adb/modules/susfs_manager_apatch"
+MODDIR="/data/adb/modules/susfs4ksu"
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
 [ -x "$SCRIPT_DIR/bin/ksu_susfs" ] && MODDIR="$SCRIPT_DIR"
 

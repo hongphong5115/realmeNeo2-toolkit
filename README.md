@@ -25,10 +25,11 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 | [scripts/setup_tools.ps1](scripts/setup_tools.ps1) | Downloads Windows `platform-tools`, `payload-dumper-go`, `AnyKernel3`, `mkbootimg`, and `kptools-linux` + `kpimg` into `tools/` |
 | [scripts/setup_wsl_toolchain.sh](scripts/setup_wsl_toolchain.sh) | Installs Ubuntu 22.04 build deps, ZyC Clang `10.0.1-20220724`, and clones the kernel repo |
 | [scripts/build_and_pack.sh](scripts/build_and_pack.sh) | One-command kernel build (1:1 stock RMX3370 banner + `KSU_PREINIT`), `kpimg v0xe00` patch, and Image-only AnyKernel3 packaging |
-| [kpm/susfs_v240/](kpm/susfs_v240/) | Clean-room Simonpunk SuSFS `v2.4.0` KernelPatch Module (`susfs_v240.kpm`) with verified OPLUS `4.19.157-perf+` struct offsets ([scripts/extract_stock_offsets.py](scripts/extract_stock_offsets.py)) |
+| [kpm/susfs_v240/](kpm/susfs_v240/) | Clean-room Simonpunk SuSFS `v2.4.0` KernelPatch Module (`SuSFS.kpm`, `gki-android16-6.12` HEAD ABI) with verified OPLUS `4.19.157-perf+` struct offsets ([scripts/extract_stock_offsets.py](scripts/extract_stock_offsets.py)) |
 | [userspace/ksu_susfs/](userspace/ksu_susfs/) | Zero-dependency static AArch64 `ksu_susfs` CLI speaking Simonpunk `v2.4.0` `reboot` ABI + `/data/system/packages.list` resolver + SukiSU-Nova `FSUS v1` decoder |
-| [modules/susfs_manager_apatch/](modules/susfs_manager_apatch/) | APatch Module + offline 1:1 SukiSU-Nova WebUI (dual theme: Miuix Dark OLED + Material 3 Expressive), 4-stage boot scripts, JSON & `FSUS v1` backup/restore |
-| [scripts/build_susfs_v240.sh](scripts/build_susfs_v240.sh) | Builds `out/kpm/susfs_v240.kpm`, `scripts/build_ksu_susfs.sh` builds `out/bin/ksu_susfs`, and `scripts/build_susfs_manager_apatch.sh` packages `out/modules/susfs_manager_apatch-v2.4.0.zip` |
+| [modules/susfs4ksu/](modules/susfs4ksu/) | Lightweight APatch Module (`id=susfs4ksu`) providing 4-stage Auto-Start boot scripts + `ksu_susfs` & `susfs_ctl` |
+| [android/susfs_manager/](android/susfs_manager/) | Native Jetpack Compose Android APK (`org.susfs.manager`) using SukiSU-Nova's exact `top.yukonga.miuix` (`0.9.5-rc06`) + Material 3 Expressive + `libsu` `6.0.0` |
+| [scripts/build_susfs_v240.sh](scripts/build_susfs_v240.sh) | Builds `out/kpm/SuSFS.kpm`, `scripts/build_ksu_susfs.sh` builds `out/bin/ksu_susfs`, `scripts/build_susfs4ksu_module.sh` packages `out/modules/susfs4ksu-v2.4.0.zip`, and `scripts/build_susfs_apk.ps1` builds & signs `out/apk/SuSFS-v2.4.0-release.apk` |
 
 ---
 

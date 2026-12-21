@@ -1,0 +1,6 @@
+id=susfs4ksu
+name=SuSFS
+version=v2.4.0
+versionCode=204000
+author=simonpunk
+description=An addon root hiding service for KernelSU compiled with patched kernel source.

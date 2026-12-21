@@ -26,14 +26,14 @@ cp "$WIN_ROOT/kpm/susfs_v240/"*.c "$WIN_ROOT/kpm/susfs_v240/"*.h "$WIN_ROOT/kpm/
 sed -i 's/\r$//' "$BUILD_TMP/"*
 
 make -C "$BUILD_TMP" KP_DIR="$KP_DIR" TOOLCHAIN_DIR="$TOOLCHAIN_DIR" clean all
-cp "$BUILD_TMP/susfs_v240.kpm" "$OUT_DIR/susfs_v240.kpm"
+cp "$BUILD_TMP/susfs_v240.kpm" "$OUT_DIR/SuSFS.kpm"
 rm -rf "$BUILD_TMP"
 
 echo "[3/3] Verifying ELF64 AArch64 KPM binary, undefined symbols, and SHA-256..."
-"$TOOLCHAIN_DIR/bin/llvm-readelf" -h "$OUT_DIR/susfs_v240.kpm" | grep -E "Class:|Type:|Machine:"
-"$TOOLCHAIN_DIR/bin/llvm-readelf" -S "$OUT_DIR/susfs_v240.kpm" | grep -E "\.kpm\.info|\.kpm\.init|\.kpm\.ctl0|\.kpm\.exit|\.text"
+"$TOOLCHAIN_DIR/bin/llvm-readelf" -h "$OUT_DIR/SuSFS.kpm" | grep -E "Class:|Type:|Machine:"
+"$TOOLCHAIN_DIR/bin/llvm-readelf" -S "$OUT_DIR/SuSFS.kpm" | grep -E "\.kpm\.info|\.kpm\.init|\.kpm\.ctl0|\.kpm\.exit|\.text"
 echo "=== Undefined symbols (must be KP core exports only) ==="
-"$TOOLCHAIN_DIR/bin/llvm-nm" -u "$OUT_DIR/susfs_v240.kpm"
-(cd "$OUT_DIR" && sha256sum susfs_v240.kpm > susfs_v240.sha256)
-cat "$OUT_DIR/susfs_v240.sha256"
-ls -lh "$OUT_DIR/susfs_v240.kpm"
+"$TOOLCHAIN_DIR/bin/llvm-nm" -u "$OUT_DIR/SuSFS.kpm"
+(cd "$OUT_DIR" && sha256sum SuSFS.kpm > SuSFS.kpm.sha256)
+cat "$OUT_DIR/SuSFS.kpm.sha256"
+ls -lh "$OUT_DIR/SuSFS.kpm"

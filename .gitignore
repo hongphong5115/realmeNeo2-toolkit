@@ -24,3 +24,10 @@ __pycache__/
 *.zip
 *.vhdx
 *.tar.gz
+
+# Android Gradle build outputs & local SDK/keystore files
+local.properties
+.gradle/
+android/**/build/
+*.apk
+*.jks

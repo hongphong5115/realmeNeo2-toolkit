@@ -1,0 +1,2 @@
+-keep class org.susfs.manager.** { *; }
+-dontwarn com.topjohnwu.superuser.**

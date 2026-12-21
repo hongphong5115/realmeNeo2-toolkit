@@ -4,11 +4,11 @@
  */
 #include "susfs_core.h"
 
-KPM_NAME("susfs_v240");
+KPM_NAME("SuSFS");
 KPM_VERSION("2.4.0");
 KPM_LICENSE("GPL v2");
-KPM_AUTHOR("hongphong5115");
-KPM_DESCRIPTION("Clean-room Simonpunk SuSFS v2.4.0 KPM for RMX3370 4.19.157 APatch");
+KPM_AUTHOR("simonpunk");
+KPM_DESCRIPTION("An addon root hiding service for KernelSU.");
 
 arch_copy_from_user_fn_t g_copy_from_user = NULL;
 kern_path_fn_t g_kern_path = NULL;
