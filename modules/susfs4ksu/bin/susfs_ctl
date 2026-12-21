@@ -51,6 +51,7 @@ hide_sus_mounts_for_all_procs=true
 enable_hide_bl=false
 enable_cleanup_residue=false
 enable_avc_log_spoofing=false
+enable_selinux_hide=false
 apatch_uid_mode=non_su
 cmdline_or_bootconfig_path=
 sus_paths=
@@ -119,6 +120,7 @@ env_to_json() {
     hbl=$(get_env_val enable_hide_bl false)
     cr=$(get_env_val enable_cleanup_residue false)
     avc=$(get_env_val enable_avc_log_spoofing false)
+    seh=$(get_env_val enable_selinux_hide false)
     um=$(get_env_val apatch_uid_mode non_su)
     cmd=$(get_env_val cmdline_or_bootconfig_path "")
     sp=$(get_env_val sus_paths "")
@@ -136,6 +138,7 @@ env_to_json() {
     [ "$hbl" = "true" ] || hbl=false
     [ "$cr" = "true" ] || cr=false
     [ "$avc" = "true" ] || avc=false
+    [ "$seh" = "true" ] || seh=false
 
     printf '{\n'
     printf '  "uname_value": "%s",\n' "$(json_escape "$u")"
@@ -147,6 +150,7 @@ env_to_json() {
     printf '  "enable_hide_bl": %s,\n' "$hbl"
     printf '  "enable_cleanup_residue": %s,\n' "$cr"
     printf '  "enable_avc_log_spoofing": %s,\n' "$avc"
+    printf '  "enable_selinux_hide": %s,\n' "$seh"
     printf '  "apatch_uid_mode": "%s",\n' "$(json_escape "$um")"
     printf '  "cmdline_or_bootconfig_path": "%s",\n' "$(json_escape "$cmd")"
     printf '  "sus_paths": %s,\n' "$(csv_to_json_array "$sp" ";")"
@@ -333,6 +337,9 @@ apply_live_all() {
         "$CLI" set_priority_uid_filter clear >/dev/null 2>&1
     fi
 
+    seh=$(get_env_val enable_selinux_hide false)
+    [ "$seh" = "true" ] && "$CLI" selinux_hide 1 >/dev/null 2>&1 || "$CLI" selinux_hide 0 >/dev/null 2>&1
+
     log_msg "Applied full SuSFS v2.4.0 configuration live"
     return 0
 }
@@ -340,9 +347,14 @@ apply_live_all() {
 apply_stage() {
     stage="$1"
     init_default_config
+    # Apply standalone selinux_hide.kpm toggle independently of SuSFS.kpm
+    seh=$(get_env_val enable_selinux_hide false)
+    if [ "$stage" = "post-fs-data" ] || [ "$stage" = "service" ]; then
+        [ "$seh" = "true" ] && "$CLI" selinux_hide 1 >/dev/null 2>&1 || "$CLI" selinux_hide 0 >/dev/null 2>&1
+    fi
     as=$(get_env_val auto_start_enabled false)
     [ "$as" = "true" ] || return 0
-    kpm_is_loaded || { log_msg "[$stage] susfs_v240.kpm not loaded, skipping"; return 0; }
+    kpm_is_loaded || { log_msg "[$stage] SuSFS.kpm not loaded, skipping"; return 0; }
 
     epf=$(get_env_val execute_in_post_fs_data false)
     u=$(get_env_val uname_value default)
@@ -355,8 +367,6 @@ apply_stage() {
             [ "$el" = "true" ] && "$CLI" enable_log 1 || "$CLI" enable_log 0
             avc=$(get_env_val enable_avc_log_spoofing false)
             [ "$avc" = "true" ] && "$CLI" enable_avc_log_spoofing 1 || "$CLI" enable_avc_log_spoofing 0
-            hm=$(get_env_val hide_sus_mounts_for_all_procs true)
-            [ "$hm" = "false" ] && "$CLI" hide_sus_mnts_for_non_su_procs 0 || "$CLI" hide_sus_mnts_for_non_su_procs 1
             um=$(get_env_val apatch_uid_mode non_su)
             "$CLI" set_uid_mode "$um" >/dev/null 2>&1
             cmd=$(get_env_val cmdline_or_bootconfig_path "")
@@ -385,6 +395,8 @@ apply_stage() {
             ;;
         service)
             log_msg "[service] start"
+            hm=$(get_env_val hide_sus_mounts_for_all_procs true)
+            [ "$hm" = "false" ] && "$CLI" hide_sus_mnts_for_non_su_procs 0 || "$CLI" hide_sus_mnts_for_non_su_procs 1
             if [ "$epf" != "true" ] && { [ "$u" != "default" ] || [ "$bt" != "default" ]; }; then
                 "$CLI" set_uname "$u" "$bt" >/dev/null 2>&1
             fi
@@ -468,8 +480,13 @@ cmd_status() {
     done
     feat_json="$feat_json]"
 
+    seh_st=$("$CLI" selinux_hide status 2>/dev/null)
+    seh_loaded=false
+    [ -n "$seh_st" ] && seh_loaded=true
+
     printf '{\n'
     printf '  "loaded": %s,\n' "$loaded"
+    printf '  "selinuxHideLoaded": %s,\n' "$seh_loaded"
     printf '  "version": "%s",\n' "$(json_escape "$ver")"
     printf '  "variant": "%s",\n' "$(json_escape "$var")"
     printf '  "implementation": "KPM",\n'
@@ -560,6 +577,12 @@ case "$1" in
         ;;
     kstat-update)
         "$CLI" update_sus_kstat "$2"
+        ;;
+    kstat-update-full-clone)
+        "$CLI" update_sus_kstat_full_clone "$2"
+        ;;
+    selinux-hide)
+        "$CLI" selinux_hide "$2"
         ;;
     list-apps)
         cmd_list_apps

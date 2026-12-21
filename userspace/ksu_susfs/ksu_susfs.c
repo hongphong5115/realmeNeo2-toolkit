@@ -13,6 +13,7 @@ typedef long int64_t;
 typedef unsigned long size_t;
 #define NULL ((void *)0)
 #include "../../kpm/susfs_v240/susfs_uapi.h"
+#include "../../kpm/selinux_hide/selinux_hide_uapi.h"
 
 /* Linux ARM64 syscall numbers */
 #define NR_OPENAT     56
@@ -392,7 +393,9 @@ int c_main(int argc, const char **argv)
     if ((scmp(argv[1], "update_sus_kstat") == 0 || scmp(argv[1], "update_sus_kstat_full_clone") == 0) && argc >= 3) {
         memzero(&g_req.kstat, sizeof(g_req.kstat));
         scpy(g_req.kstat.target_pathname, argv[2], sizeof(g_req.kstat.target_pathname));
-        g_req.kstat.flags = (scmp(argv[1], "update_sus_kstat_full_clone") == 0) ? 0x0FFF : 0x0FF3;
+        g_req.kstat.flags = (scmp(argv[1], "update_sus_kstat_full_clone") == 0)
+            ? 0x0FFF
+            : (0x0FFF & ~(KSTAT_SPOOF_SIZE | KSTAT_SPOOF_BLOCKS));
         g_req.kstat.err = 126;
         susfs_call(CMD_SUSFS_UPDATE_SUS_KSTAT, &g_req.kstat);
         return g_req.kstat.err;
@@ -496,6 +499,28 @@ int c_main(int argc, const char **argv)
     if (scmp(argv[1], "clear_all") == 0) {
         rc = susfs_call(CMD_SUSFS_KPM_CLEAR_ALL, NULL);
         return (int)rc;
+    }
+
+    if (scmp(argv[1], "selinux_hide") == 0 && argc >= 3) {
+        struct st_sehide_status st;
+        memzero(&st, sizeof(st));
+        st.err = 126;
+        if (scmp(argv[2], "status") == 0) {
+            sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_GET_STATUS, (long)&st);
+            if (st.err == 0) {
+                wout(st.enabled ? "enabled=" : "enabled=");
+                wdec(1, st.enabled ? 1 : 0);
+                wout(" hooks=");
+                wdec(1, (long)st.hooks_active);
+                wout(" blocked=");
+                wdec(1, (long)st.blocked_count);
+                wout("\n");
+            }
+            return st.err;
+        }
+        st.enabled = (argv[2][0] == '1') ? 1 : 0;
+        sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_SET_ENABLED, (long)&st);
+        return st.err;
     }
 
     if (scmp(argv[1], "dump_fsus") == 0 && argc >= 3) {

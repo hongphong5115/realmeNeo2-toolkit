@@ -148,7 +148,10 @@
     <string name="refresh">Refresh</string>
     <string name="search">Search</string>
     <string name="show_system_apps">Show system apps</string>
-    <string name="ui_mode_miuix">Miuix</string>
-    <string name="ui_mode_material">Material</string>
+    <string name="hide_selinux_modifications">Hide SELinux modifications</string>
+    <string name="hide_selinux_modifications_description">Hide root-framework SELinux contexts (magisk, xposed, ksu) and policyload via selinux_hide.kpm</string>
+    <string name="hide_selinux_kpm_missing">selinux_hide.kpm is not loaded</string>
+    <string name="susfs_update_kstat">Update</string>
+    <string name="susfs_update_full_clone">Update Full Clone</string>
     <string name="root_required">Root access required (grant superuser in APatch Manager)</string>
 </resources>

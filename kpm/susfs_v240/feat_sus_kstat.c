@@ -218,8 +218,12 @@ int feat_update_sus_kstat(struct st_susfs_sus_kstat *req)
             g_kstats[i].target_dev = new_dev;
             g_kstats[i].target_ino = new_ino;
             g_kstats[i].info.target_ino = (unsigned long)new_ino;
-            if (req->flags)
-                g_kstats[i].info.flags = req->flags;
+            /*
+             * Simonpunk v2.4.0 update semantics:
+             * - update_sus_kstat: flags omits SIZE|BLOCKS (0x0BF7) so current size/blocks show
+             * - update_sus_kstat_full_clone: flags = 0x0FFF keeps all 12 original stat fields
+             */
+            g_kstats[i].info.flags = req->flags ? req->flags : (0x0FFF & ~(KSTAT_SPOOF_SIZE | KSTAT_SPOOF_BLOCKS));
             found = 1;
             break;
         }

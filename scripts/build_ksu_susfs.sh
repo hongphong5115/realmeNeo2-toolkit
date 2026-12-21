@@ -11,10 +11,11 @@ OUT_DIR="${OUT_DIR:-$WIN_ROOT/out/bin}"
 mkdir -p "$OUT_DIR"
 TMP_DIR="/tmp/ksu_susfs_build"
 rm -rf "$TMP_DIR"
-mkdir -p "$TMP_DIR/kpm/susfs_v240" "$TMP_DIR/userspace/ksu_susfs"
+mkdir -p "$TMP_DIR/kpm/susfs_v240" "$TMP_DIR/kpm/selinux_hide" "$TMP_DIR/userspace/ksu_susfs"
 cp "$WIN_ROOT/kpm/susfs_v240/susfs_uapi.h" "$TMP_DIR/kpm/susfs_v240/"
+cp "$WIN_ROOT/kpm/selinux_hide/selinux_hide_uapi.h" "$TMP_DIR/kpm/selinux_hide/"
 cp "$WIN_ROOT/userspace/ksu_susfs/ksu_susfs.c" "$TMP_DIR/userspace/ksu_susfs/"
-sed -i 's/\r$//' "$TMP_DIR/kpm/susfs_v240/susfs_uapi.h" "$TMP_DIR/userspace/ksu_susfs/ksu_susfs.c"
+sed -i 's/\r$//' "$TMP_DIR/kpm/susfs_v240/susfs_uapi.h" "$TMP_DIR/kpm/selinux_hide/selinux_hide_uapi.h" "$TMP_DIR/userspace/ksu_susfs/ksu_susfs.c"
 
 "$TOOLCHAIN_DIR/bin/clang" \
     --target=aarch64-linux-gnu -O2 -Wall -Wextra -Wno-unused-parameter \

@@ -20,11 +20,12 @@ extern int is_su_allow_uid(uid_t uid);
 extern int get_ap_mod_exclude(uid_t uid);
 
 /* Minimal errno constants */
-#define SUS_ESRCH  3
-#define SUS_ENOENT 2
 #define SUS_EPERM  1
-#define SUS_EINVAL 22
+#define SUS_ENOENT 2
+#define SUS_ESRCH  3
+#define SUS_EIO    5
 #define SUS_EFAULT 14
+#define SUS_EINVAL 22
 #define SUS_ENOSPC 28
 
 /* Safe kernel pointer sanity check for ARM64 4.19 (VA_BITS=39) */
@@ -148,6 +149,7 @@ void feat_sus_map_exit(void);
 int feat_add_sus_map(const char *pathname);
 void feat_sus_map_clear(void);
 int feat_sus_map_count(void);
+int feat_sus_map_should_hide_map_files_entry(const char *name, int namlen);
 
 int feat_sus_kstat_init(void);
 void feat_sus_kstat_exit(void);

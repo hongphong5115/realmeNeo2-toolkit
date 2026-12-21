@@ -4,11 +4,6 @@ import android.graphics.drawable.Drawable
 import androidx.annotation.StringRes
 import org.susfs.manager.R
 
-enum class UiMode {
-    Miuix,
-    Material,
-}
-
 enum class SuSFSTab(@StringRes val displayNameRes: Int) {
     BASIC_SETTINGS(R.string.susfs_tab_basic_settings),
     FEATURE_TOGGLES(R.string.susfs_tab_feature_toggles),
@@ -23,6 +18,7 @@ enum class SuSFSTab(@StringRes val displayNameRes: Int) {
 
 data class SuSFSRuntimeInfo(
     val loaded: Boolean = false,
+    val selinuxHideLoaded: Boolean = false,
     val version: String = "Unknown",
     val variant: String = "Unknown",
     val implementation: String = "KPM",
@@ -31,12 +27,6 @@ data class SuSFSRuntimeInfo(
     val kernelVersion: String = "",
     val deviceInfo: String = "",
     val enabledFeatures: Set<String> = emptySet(),
-)
-
-data class EnabledFeature(
-    val name: String,
-    val isEnabled: Boolean,
-    val canConfigure: Boolean = false,
 )
 
 data class AppEntry(
@@ -64,6 +54,7 @@ data class SuSFSConfigModel(
     val enableHideBl: Boolean = false,
     val enableCleanupResidue: Boolean = false,
     val enableAvcLogSpoofing: Boolean = false,
+    val enableSelinuxHide: Boolean = false,
     val apatchUidMode: String = "non_su",
     val cmdlineOrBootconfigPath: String = "",
     val susPaths: Set<String> = emptySet(),
@@ -84,7 +75,8 @@ data class SuSFSConfigModel(
             susPathUidFilter.isNotEmpty() ||
             kstatConfigs.isNotEmpty() ||
             addKstatPaths.isNotEmpty() ||
-            cmdlineOrBootconfigPath.isNotBlank()
+            cmdlineOrBootconfigPath.isNotBlank() ||
+            enableSelinuxHide
 }
 
 val ALL_SUSFS_FEATURES = listOf(

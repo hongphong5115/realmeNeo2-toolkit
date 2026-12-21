@@ -25,11 +25,12 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 | [scripts/setup_tools.ps1](scripts/setup_tools.ps1) | Downloads Windows `platform-tools`, `payload-dumper-go`, `AnyKernel3`, `mkbootimg`, and `kptools-linux` + `kpimg` into `tools/` |
 | [scripts/setup_wsl_toolchain.sh](scripts/setup_wsl_toolchain.sh) | Installs Ubuntu 22.04 build deps, ZyC Clang `10.0.1-20220724`, and clones the kernel repo |
 | [scripts/build_and_pack.sh](scripts/build_and_pack.sh) | One-command kernel build (1:1 stock RMX3370 banner + `KSU_PREINIT`), `kpimg v0xe00` patch, and Image-only AnyKernel3 packaging |
-| [kpm/susfs_v240/](kpm/susfs_v240/) | Clean-room Simonpunk SuSFS `v2.4.0` KernelPatch Module (`SuSFS.kpm`, `gki-android16-6.12` HEAD ABI) with verified OPLUS `4.19.157-perf+` struct offsets ([scripts/extract_stock_offsets.py](scripts/extract_stock_offsets.py)) |
-| [userspace/ksu_susfs/](userspace/ksu_susfs/) | Zero-dependency static AArch64 `ksu_susfs` CLI speaking Simonpunk `v2.4.0` `reboot` ABI + `/data/system/packages.list` resolver + SukiSU-Nova `FSUS v1` decoder |
-| [modules/susfs4ksu/](modules/susfs4ksu/) | Lightweight APatch Module (`id=susfs4ksu`) providing 4-stage Auto-Start boot scripts + `ksu_susfs` & `susfs_ctl` |
-| [android/susfs_manager/](android/susfs_manager/) | Native Jetpack Compose Android APK (`org.susfs.manager`) using SukiSU-Nova's exact `top.yukonga.miuix` (`0.9.5-rc06`) + Material 3 Expressive + `libsu` `6.0.0` |
-| [scripts/build_susfs_v240.sh](scripts/build_susfs_v240.sh) | Builds `out/kpm/SuSFS.kpm`, `scripts/build_ksu_susfs.sh` builds `out/bin/ksu_susfs`, `scripts/build_susfs4ksu_module.sh` packages `out/modules/susfs4ksu-v2.4.0.zip`, and `scripts/build_susfs_apk.ps1` builds & signs `out/apk/SuSFS-v2.4.0-release.apk` |
+| [kpm/susfs_v240/](kpm/susfs_v240/) | Clean-room Simonpunk SuSFS `v2.4.0` KernelPatch Module (`SuSFS.kpm`, `gki-android16-6.12` HEAD ABI, 6/6 `sus_map` channels, deep VFS `inode_permission2` + `inotify`, allowlist `sus_path_uid_filter`) with verified OPLUS `4.19.157-perf+` struct offsets ([scripts/extract_stock_offsets.py](scripts/extract_stock_offsets.py)) |
+| [kpm/selinux_hide/](kpm/selinux_hide/) | Standalone `selinux_hide.kpm` (`author=APatch Modules Team`) blocking root-framework SELinux context oracles (`magisk`, `magisk_file`, `xposed_*`, `lsposed_file`, `ksu`, `adbroot`) & `policyload` via 6 non-overlapping 4.19 hooks (safe alongside APatch built-in `Hide SELinux modification`) |
+| [userspace/ksu_susfs/](userspace/ksu_susfs/) | Zero-dependency static AArch64 `ksu_susfs` CLI speaking Simonpunk `v2.4.0` `reboot` ABI + `selinux_hide` control + `/data/system/packages.list` resolver + SukiSU-Nova `FSUS v1` decoder |
+| [modules/susfs4ksu/](modules/susfs4ksu/) | Lightweight APatch Module (`id=susfs4ksu`) providing 4-stage Auto-Start boot scripts + `ksu_susfs` & `susfs_ctl` + `action.sh` |
+| [android/susfs_manager/](android/susfs_manager/) | Native Jetpack Compose Android APK (`org.susfs.manager`) using pure `top.yukonga.miuix` (`0.9.5-rc06`, Dark OLED) + `libsu` `6.0.0`, launched solely via APatch `action.sh` |
+| [scripts/build_susfs_v240.sh](scripts/build_susfs_v240.sh) | Builds `out/kpm/SuSFS.kpm`; `scripts/build_selinux_hide_kpm.sh` builds `out/kpm/selinux_hide.kpm`; `scripts/build_ksu_susfs.sh` builds `out/bin/ksu_susfs`; `scripts/build_susfs4ksu_module.sh` packages `out/modules/susfs4ksu-v2.4.0.zip`; `scripts/build_susfs_apk.ps1` builds & signs `out/apk/SuSFS-v2.4.0-release.apk` |
 
 ---
 

@@ -45,6 +45,7 @@ object SuSFSBackend {
             }
             SuSFSRuntimeInfo(
                 loaded = o.optBoolean("loaded", false),
+                selinuxHideLoaded = o.optBoolean("selinuxHideLoaded", false),
                 version = o.optString("version", "Unknown"),
                 variant = o.optString("variant", "Unknown"),
                 implementation = o.optString("implementation", "KPM"),
@@ -84,6 +85,7 @@ object SuSFSBackend {
             enableHideBl = o.optBoolean("enable_hide_bl", false),
             enableCleanupResidue = o.optBoolean("enable_cleanup_residue", false),
             enableAvcLogSpoofing = o.optBoolean("enable_avc_log_spoofing", false),
+            enableSelinuxHide = o.optBoolean("enable_selinux_hide", false),
             apatchUidMode = o.optString("apatch_uid_mode", "non_su").ifBlank { "non_su" },
             cmdlineOrBootconfigPath = o.optString("cmdline_or_bootconfig_path", ""),
             susPaths = strSet("sus_paths", ";"),
@@ -106,6 +108,7 @@ object SuSFSBackend {
         put("enable_hide_bl", c.enableHideBl)
         put("enable_cleanup_residue", c.enableCleanupResidue)
         put("enable_avc_log_spoofing", c.enableAvcLogSpoofing)
+        put("enable_selinux_hide", c.enableSelinuxHide)
         put("apatch_uid_mode", c.apatchUidMode.ifBlank { "non_su" })
         put("cmdline_or_bootconfig_path", c.cmdlineOrBootconfigPath)
         put("sus_paths", JSONArray(c.susPaths.sorted()))
@@ -127,6 +130,7 @@ object SuSFSBackend {
         appendLine("enable_hide_bl=${c.enableHideBl}")
         appendLine("enable_cleanup_residue=${c.enableCleanupResidue}")
         appendLine("enable_avc_log_spoofing=${c.enableAvcLogSpoofing}")
+        appendLine("enable_selinux_hide=${c.enableSelinuxHide}")
         appendLine("apatch_uid_mode=${c.apatchUidMode.ifBlank { "non_su" }}")
         appendLine("cmdline_or_bootconfig_path=${c.cmdlineOrBootconfigPath}")
         appendLine("sus_paths=${c.susPaths.sorted().joinToString(";")}")
@@ -154,6 +158,14 @@ object SuSFSBackend {
 
     suspend fun updateKstat(path: String): Boolean = withContext(Dispatchers.IO) {
         runRoot("${ctlCmd()} kstat-update ${shQuote(path)}").first
+    }
+
+    suspend fun updateKstatFullClone(path: String): Boolean = withContext(Dispatchers.IO) {
+        runRoot("${ctlCmd()} kstat-update-full-clone ${shQuote(path)}").first
+    }
+
+    suspend fun setSelinuxHide(enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runRoot("${ctlCmd()} selinux-hide ${if (enabled) "1" else "0"}").first
     }
 
     suspend fun resetAll(): Boolean = withContext(Dispatchers.IO) {

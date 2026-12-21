@@ -16,6 +16,7 @@ PROBE_C = r'''
 #include <linux/stddef.h>
 #include <linux/fs.h>
 #include <linux/mm_types.h>
+#include <linux/mm.h>
 #include <linux/dcache.h>
 #include <linux/mount.h>
 #include <linux/stat.h>
@@ -34,13 +35,19 @@ PROBE_C = r'''
 void dump_all(void) {
     DUMP(VMA_VM_START, offsetof(struct vm_area_struct, vm_start));
     DUMP(VMA_VM_END, offsetof(struct vm_area_struct, vm_end));
+    DUMP(VMA_VM_NEXT, offsetof(struct vm_area_struct, vm_next));
     DUMP(VMA_VM_FLAGS, offsetof(struct vm_area_struct, vm_flags));
     DUMP(VMA_VM_FILE, offsetof(struct vm_area_struct, vm_file));
+
+    DUMP(MM_MMAP, offsetof(struct mm_struct, mmap));
+    DUMP(MM_MMAP_SEM, offsetof(struct mm_struct, mmap_sem));
+    DUMP(MM_WALK_VMA, offsetof(struct mm_walk, vma));
 
     DUMP(FILE_F_PATH, offsetof(struct file, f_path));
     DUMP(FILE_F_PATH_MNT, offsetof(struct file, f_path.mnt));
     DUMP(FILE_F_PATH_DENTRY, offsetof(struct file, f_path.dentry));
     DUMP(FILE_F_INODE, offsetof(struct file, f_inode));
+    DUMP(FILE_PRIVATE_DATA, offsetof(struct file, private_data));
 
     DUMP(INODE_I_MODE, offsetof(struct inode, i_mode));
     DUMP(INODE_I_UID, offsetof(struct inode, i_uid));

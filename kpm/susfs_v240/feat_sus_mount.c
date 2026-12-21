@@ -13,7 +13,8 @@ static const char *g_mnt_syms[3] = {
     "show_vfsstat",
 };
 
-static int g_hide_sus_mnts = 1;
+/* Simonpunk v2.4.0 default = 0 so Zygisk sees mounts in post-fs-data; enabled in service stage */
+static int g_hide_sus_mnts = 0;
 
 static int devname_is_suspicious(const char *dev)
 {

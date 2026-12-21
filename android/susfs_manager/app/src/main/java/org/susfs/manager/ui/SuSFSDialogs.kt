@@ -6,30 +6,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text as M3Text
-import androidx.compose.material3.TextButton as M3TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.susfs.manager.R
 import org.susfs.manager.data.AppEntry
 import org.susfs.manager.data.BackupPreview
 import org.susfs.manager.data.SuSFSRuntimeInfo
-import org.susfs.manager.data.UiMode
-import org.susfs.manager.ui.theme.LocalUiMode
 import org.susfs.manager.ui.theme.rememberControlledTextFieldState
-import top.yukonga.miuix.kmp.basic.Button as MiuixButton
-import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -38,7 +32,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun NativeDialog(
+fun MiuixDialogBox(
     show: Boolean,
     title: String,
     onDismiss: () -> Unit,
@@ -48,79 +42,63 @@ fun NativeDialog(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     if (!show) return
-    if (LocalUiMode.current == UiMode.Miuix) {
-        WindowDialog(
-            show = true,
-            title = title,
-            onDismissRequest = onDismiss,
-            content = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+    WindowDialog(
+        show = true,
+        title = title,
+        onDismissRequest = onDismiss,
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                body()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    body()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        MiuixTextButton(
-                            text = stringResource(R.string.cancel),
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        )
-                        MiuixTextButton(
-                            text = confirmText,
-                            onClick = onConfirm,
-                            enabled = confirmEnabled,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
+                    TextButton(
+                        text = stringResource(R.string.cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    )
+                    TextButton(
+                        text = confirmText,
+                        onClick = onConfirm,
+                        enabled = confirmEnabled,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
                 }
             }
-        )
-    } else {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { M3Text(title) },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = body)
-            },
-            dismissButton = {
-                M3TextButton(onClick = onDismiss) { M3Text(stringResource(R.string.cancel)) }
-            },
-            confirmButton = {
-                M3TextButton(onClick = onConfirm, enabled = confirmEnabled) { M3Text(confirmText) }
-            }
-        )
-    }
+        }
+    )
 }
 
 @Composable
-fun NativeTextField(
+fun LabeledTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     enabled: Boolean = true,
+    showHeaderLabel: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    if (LocalUiMode.current == UiMode.Miuix) {
-        val state = rememberControlledTextFieldState(value, onValueChange)
-        MiuixTextField(
+    val state = rememberControlledTextFieldState(value, onValueChange)
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showHeaderLabel) {
+            Text(
+                text = label,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        TextField(
             state = state,
             label = label,
             useLabelAsPlaceholder = true,
             enabled = enabled,
-            modifier = modifier.fillMaxWidth(),
-        )
-    } else {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { M3Text(label) },
-            enabled = enabled,
-            singleLine = true,
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -136,7 +114,7 @@ fun PathInputDialog(
     onSave: (String) -> Unit,
 ) {
     var text by remember(show, initialValue) { mutableStateOf(initialValue) }
-    NativeDialog(
+    MiuixDialogBox(
         show = show,
         title = title,
         onDismiss = onDismiss,
@@ -145,9 +123,9 @@ fun PathInputDialog(
         onConfirm = { onSave(text.trim()) },
     ) {
         if (!warning.isNullOrBlank()) {
-            MiuixText(warning, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text(warning, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
-        NativeTextField(value = text, onValueChange = { text = it }, label = label)
+        LabeledTextField(value = text, onValueChange = { text = it }, label = label)
     }
 }
 
@@ -164,7 +142,6 @@ fun AppMultiSelectDialog(
     var query by remember(show) { mutableStateOf("") }
     var showSys by remember(show) { mutableStateOf(false) }
     var selected by remember(show, initialSelected) { mutableStateOf(initialSelected) }
-    val miuix = LocalUiMode.current == UiMode.Miuix
 
     val filtered = remember(apps, query, showSys, selected) {
         val q = query.trim().lowercase()
@@ -174,29 +151,19 @@ fun AppMultiSelectDialog(
         }
     }
 
-    NativeDialog(
+    MiuixDialogBox(
         show = true,
         title = title,
         onDismiss = onDismiss,
         confirmText = stringResource(R.string.confirm),
         onConfirm = { onConfirm(selected) },
     ) {
-        NativeTextField(value = query, onValueChange = { query = it }, label = stringResource(R.string.search))
-        if (miuix) {
-            SwitchPreference(
-                title = stringResource(R.string.show_system_apps),
-                checked = showSys,
-                onCheckedChange = { showSys = it },
-            )
-        } else {
-            M3SwitchRow(
-                title = stringResource(R.string.show_system_apps),
-                summary = "",
-                checked = showSys,
-                enabled = true,
-                onCheckedChange = { showSys = it },
-            )
-        }
+        LabeledTextField(value = query, onValueChange = { query = it }, label = stringResource(R.string.search))
+        SwitchPreference(
+            title = stringResource(R.string.show_system_apps),
+            checked = showSys,
+            onCheckedChange = { showSys = it },
+        )
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -215,18 +182,13 @@ fun AppMultiSelectDialog(
                 ) {
                     AppDrawableIcon(app.icon, modifier = Modifier.size(36.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        if (miuix) {
-                            MiuixText(app.appName, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
-                            MiuixText("${app.packageName} (${app.uid})", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        } else {
-                            M3Text(app.appName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            M3Text("${app.packageName} (${app.uid})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text(app.appName, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                        Text("${app.packageName} (${app.uid})", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                     Checkbox(
-                        checked = isChecked,
-                        onCheckedChange = {
-                            selected = if (it) selected + app.packageName else selected - app.packageName
+                        state = ToggleableState(isChecked),
+                        onClick = {
+                            selected = if (isChecked) selected - app.packageName else selected + app.packageName
                         }
                     )
                 }
@@ -258,7 +220,7 @@ fun KstatStaticDialog(
     var blocks by remember(show, initialLine) { mutableStateOf(p.getOrElse(11) { "default" }) }
     var blksize by remember(show, initialLine) { mutableStateOf(p.getOrElse(12) { "default" }) }
 
-    NativeDialog(
+    MiuixDialogBox(
         show = true,
         title = stringResource(if (initialLine == null) R.string.add_kstat_statically_title else R.string.edit_kstat_statically_title),
         onDismiss = onDismiss,
@@ -274,22 +236,22 @@ fun KstatStaticDialog(
             modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            NativeTextField(path, { path = it }, stringResource(R.string.susfs_path_label))
-            MiuixText(stringResource(R.string.kstat_section_identity), fontWeight = FontWeight.SemiBold)
-            NativeTextField(ino, { ino = it }, "spoofed_ino")
-            NativeTextField(dev, { dev = it }, "spoofed_dev")
-            NativeTextField(nlink, { nlink = it }, "spoofed_nlink")
-            MiuixText(stringResource(R.string.kstat_section_storage), fontWeight = FontWeight.SemiBold)
-            NativeTextField(size, { size = it }, "spoofed_size")
-            NativeTextField(blocks, { blocks = it }, "spoofed_blocks")
-            NativeTextField(blksize, { blksize = it }, "spoofed_blksize")
-            MiuixText(stringResource(R.string.kstat_section_timestamps), fontWeight = FontWeight.SemiBold)
-            NativeTextField(aSec, { aSec = it }, "atime_tv_sec")
-            NativeTextField(aNsec, { aNsec = it }, "atime_tv_nsec")
-            NativeTextField(mSec, { mSec = it }, "mtime_tv_sec")
-            NativeTextField(mNsec, { mNsec = it }, "mtime_tv_nsec")
-            NativeTextField(cSec, { cSec = it }, "ctime_tv_sec")
-            NativeTextField(cNsec, { cNsec = it }, "ctime_tv_nsec")
+            LabeledTextField(path, { path = it }, stringResource(R.string.susfs_path_label), showHeaderLabel = true)
+            Text(stringResource(R.string.kstat_section_identity), fontWeight = FontWeight.SemiBold)
+            LabeledTextField(ino, { ino = it }, "spoofed_ino", showHeaderLabel = true)
+            LabeledTextField(dev, { dev = it }, "spoofed_dev", showHeaderLabel = true)
+            LabeledTextField(nlink, { nlink = it }, "spoofed_nlink", showHeaderLabel = true)
+            Text(stringResource(R.string.kstat_section_storage), fontWeight = FontWeight.SemiBold)
+            LabeledTextField(size, { size = it }, "spoofed_size", showHeaderLabel = true)
+            LabeledTextField(blocks, { blocks = it }, "spoofed_blocks", showHeaderLabel = true)
+            LabeledTextField(blksize, { blksize = it }, "spoofed_blksize", showHeaderLabel = true)
+            Text(stringResource(R.string.kstat_section_timestamps), fontWeight = FontWeight.SemiBold)
+            LabeledTextField(aSec, { aSec = it }, "atime_tv_sec", showHeaderLabel = true)
+            LabeledTextField(aNsec, { aNsec = it }, "atime_tv_nsec", showHeaderLabel = true)
+            LabeledTextField(mSec, { mSec = it }, "mtime_tv_sec", showHeaderLabel = true)
+            LabeledTextField(mNsec, { mNsec = it }, "mtime_tv_nsec", showHeaderLabel = true)
+            LabeledTextField(cSec, { cSec = it }, "ctime_tv_sec", showHeaderLabel = true)
+            LabeledTextField(cNsec, { cNsec = it }, "ctime_tv_nsec", showHeaderLabel = true)
         }
     }
 }
@@ -302,30 +264,30 @@ fun SlotInfoDialog(
     onUseUname: (String) -> Unit,
     onUseBuildTime: (String) -> Unit,
 ) {
-    NativeDialog(
+    MiuixDialogBox(
         show = show,
         title = stringResource(R.string.susfs_slot_info_title),
         onDismiss = onDismiss,
         confirmText = stringResource(R.string.confirm),
         onConfirm = onDismiss,
     ) {
-        MiuixText(stringResource(R.string.susfs_slot_draft_hint), style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        NativeCard {
+        Text(stringResource(R.string.susfs_slot_draft_hint), style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        AppCard {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixText("Slot: ${runtime.activeSlot.ifBlank { "active" }}", fontWeight = FontWeight.Medium)
-                MiuixText("${stringResource(R.string.susfs_uname_label)}: ${runtime.kernelRelease}", style = MiuixTheme.textStyles.body2)
-                MiuixText("${stringResource(R.string.susfs_build_time_label)}: ${runtime.kernelVersion}", style = MiuixTheme.textStyles.body2)
+                Text("Slot: ${runtime.activeSlot.ifBlank { "active" }}", fontWeight = FontWeight.Medium)
+                Text("${stringResource(R.string.susfs_uname_label)}: ${runtime.kernelRelease}", style = MiuixTheme.textStyles.body2)
+                Text("${stringResource(R.string.susfs_build_time_label)}: ${runtime.kernelVersion}", style = MiuixTheme.textStyles.body2)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiuixButton(
+                    Button(
                         onClick = { onUseUname(runtime.kernelRelease); onDismiss() },
                         enabled = runtime.kernelRelease.isNotBlank(),
                         modifier = Modifier.weight(1f),
-                    ) { MiuixText(stringResource(R.string.susfs_slot_use_uname)) }
-                    MiuixButton(
+                    ) { Text(stringResource(R.string.susfs_slot_use_uname)) }
+                    Button(
                         onClick = { onUseBuildTime(runtime.kernelVersion); onDismiss() },
                         enabled = runtime.kernelVersion.isNotBlank(),
                         modifier = Modifier.weight(1f),
-                    ) { MiuixText(stringResource(R.string.susfs_slot_use_build_time)) }
+                    ) { Text(stringResource(R.string.susfs_slot_use_build_time)) }
                 }
             }
         }
@@ -340,19 +302,19 @@ fun RestoreConfirmDialog(
 ) {
     if (preview == null) return
     val df = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
-    NativeDialog(
+    MiuixDialogBox(
         show = true,
         title = stringResource(R.string.susfs_restore_confirm_title),
         onDismiss = onDismiss,
         confirmText = stringResource(R.string.susfs_restore_confirm),
         onConfirm = onConfirm,
     ) {
-        MiuixText(stringResource(R.string.susfs_restore_confirm_description), style = MiuixTheme.textStyles.body2)
-        NativeCard {
+        Text(stringResource(R.string.susfs_restore_confirm_description), style = MiuixTheme.textStyles.body2)
+        AppCard {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MiuixText(stringResource(R.string.susfs_backup_info_date, df.format(Date(preview.timestamp))), style = MiuixTheme.textStyles.body2)
-                MiuixText(stringResource(R.string.susfs_backup_info_device, preview.deviceInfo), style = MiuixTheme.textStyles.body2)
-                MiuixText(stringResource(R.string.susfs_backup_info_version, preview.version), style = MiuixTheme.textStyles.body2)
+                Text(stringResource(R.string.susfs_backup_info_date, df.format(Date(preview.timestamp))), style = MiuixTheme.textStyles.body2)
+                Text(stringResource(R.string.susfs_backup_info_device, preview.deviceInfo), style = MiuixTheme.textStyles.body2)
+                Text(stringResource(R.string.susfs_backup_info_version, preview.version), style = MiuixTheme.textStyles.body2)
             }
         }
     }

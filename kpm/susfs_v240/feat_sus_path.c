@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * feat_sus_path.c - CMD_SUSFS_ADD_SUS_PATH, CMD_SUSFS_ADD_SUS_PATH_LOOP,
- *                   CMD_SUSFS_SET_SUS_PATH_UID_FILTER, CMD_SUSFS_ADD_OPEN_REDIRECT
+ *                   CMD_SUSFS_SET_SUS_PATH_UID_FILTER (allowlist),
+ *                   CMD_SUSFS_ADD_OPEN_REDIRECT
+ * Deep VFS hooks: do_sys_open, vfs_statx, faccessat, readlinkat, filldir*,
+ *                 inode_permission, inotify_add_watch, inotify_show_fdinfo.
  */
 #include "susfs_core.h"
 
@@ -38,17 +41,22 @@ static int g_path_uid_filter_count = 0;
 static struct open_redir_entry g_redirs[MAX_OPEN_REDIRECTS];
 static int g_redir_count = 0;
 
-static void *g_hooks[8] = { NULL };
-static int g_hooked[8] = { 0 };
-static const char *g_syms[8] = {
-    "do_sys_open",
-    "vfs_statx",
-    "__arm64_sys_faccessat",
-    "__arm64_sys_readlinkat",
-    "filldir64",
-    "filldir",
-    "compat_filldir",
-    "compat_fillonedir",
+#define NUM_PATH_HOOKS 12
+static void *g_hooks[NUM_PATH_HOOKS] = { NULL };
+static int g_hooked[NUM_PATH_HOOKS] = { 0 };
+static const char *g_syms[NUM_PATH_HOOKS] = {
+    "do_sys_open",                 /* 0 */
+    "vfs_statx",                   /* 1 */
+    "__arm64_sys_faccessat",       /* 2 */
+    "__arm64_sys_readlinkat",      /* 3 */
+    "filldir64",                   /* 4 */
+    "filldir",                     /* 5 */
+    "compat_filldir",              /* 6 */
+    "compat_fillonedir",           /* 7 */
+    "inode_permission",            /* 8 */
+    "__arm64_sys_inotify_add_watch", /* 9 */
+    "inotify_show_fdinfo",         /* 10 */
+    "inode_permission2",           /* 11 (OPLUS/Android 4.19 VFS entry) */
 };
 
 static void extract_basename(const char *path, char *out, size_t max_len)
@@ -75,6 +83,13 @@ static int path_matches_entry(const char *kpath, const struct sus_path_entry *e)
     return (kpath[elen] == '\0' || kpath[elen] == '/');
 }
 
+/*
+ * Simonpunk v2.4.0 semantics:
+ * sus_path_uid_filter is an ALLOWLIST of apps allowed to SEE sus_paths.
+ * When filter_count > 0:
+ *   - UID in bitmap  -> allowed to see (return 0, do NOT hide)
+ *   - UID not in map -> hidden (return 1, DO hide)
+ */
 static int should_apply_sus_path_to_current(void)
 {
     int fcnt;
@@ -83,7 +98,7 @@ static int should_apply_sus_path_to_current(void)
         return 0;
     fcnt = __atomic_load_n(&g_path_uid_filter_count, __ATOMIC_ACQUIRE);
     if (fcnt > 0)
-        return sus_uid_in_bitmap(g_path_uid_bitmap, (uint32_t)current_uid());
+        return !sus_uid_in_bitmap(g_path_uid_bitmap, (uint32_t)current_uid());
     return 1;
 }
 
@@ -106,6 +121,34 @@ static int is_path_hidden_str(const char *kpath)
     if (!hit && g_loop_count > 0) {
         for (i = 0; i < MAX_SUS_LOOP_PATHS; i++) {
             if (path_matches_entry(kpath, &g_loop_paths[i])) {
+                hit = 1;
+                break;
+            }
+        }
+    }
+    sus_unlock(&g_path_lock);
+    return hit;
+}
+
+static int is_dev_ino_hidden(uint32_t dev, uint64_t ino)
+{
+    int i, hit = 0;
+
+    if (ino == 0)
+        return 0;
+
+    sus_lock(&g_path_lock);
+    for (i = 0; i < MAX_SUS_PATHS; i++) {
+        if (g_paths[i].used && g_paths[i].ino == ino &&
+            (g_paths[i].dev == 0 || dev == 0 || g_paths[i].dev == dev)) {
+            hit = 1;
+            break;
+        }
+    }
+    if (!hit) {
+        for (i = 0; i < MAX_SUS_LOOP_PATHS; i++) {
+            if (g_loop_paths[i].used && g_loop_paths[i].ino == ino &&
+                (g_loop_paths[i].dev == 0 || dev == 0 || g_loop_paths[i].dev == dev)) {
                 hit = 1;
                 break;
             }
@@ -235,6 +278,49 @@ static void before_sys_path_arg1(hook_fargs1_t *args, void *udata)
     }
 }
 
+/*
+ * Deep VFS hook: closes relative openat(dirfd, "rel"), fstatat(dirfd, "rel"),
+ * faccessat(dirfd, "rel"), execve, and symlink traversal bypasses in O(1).
+ */
+static int check_inode_hidden(void *inode)
+{
+    void *as, *sb;
+    uint64_t ino;
+    uint32_t dev;
+
+    if (__atomic_load_n(&g_path_count, __ATOMIC_ACQUIRE) +
+        __atomic_load_n(&g_loop_count, __ATOMIC_ACQUIRE) <= 0)
+        return 0;
+    if (!sus_kptr_valid(inode) || !should_apply_sus_path_to_current())
+        return 0;
+
+    as = rd_ptr(inode, OFF_INODE_I_MAPPING);
+    if (!sus_test_as_bit(as, AS_FLAGS_SUS_PATH))
+        return 0;
+
+    ino = rd_u64(inode, OFF_INODE_I_INO);
+    sb  = rd_ptr(inode, OFF_INODE_I_SB);
+    dev = sus_kptr_valid(sb) ? rd_u32(sb, OFF_SB_S_DEV) : 0U;
+
+    return is_dev_ino_hidden(dev, ino);
+}
+
+static void before_inode_permission(hook_fargs2_t *args, void *udata)
+{
+    if (check_inode_hidden((void *)args->arg0)) {
+        args->skip_origin = 1;
+        args->ret = (uint64_t)-SUS_ENOENT;
+    }
+}
+
+static void before_inode_permission2(hook_fargs3_t *args, void *udata)
+{
+    if (check_inode_hidden((void *)args->arg1)) {
+        args->skip_origin = 1;
+        args->ret = (uint64_t)-SUS_ENOENT;
+    }
+}
+
 static void before_filldir_common(hook_fargs6_t *args, void *udata)
 {
     const char *name = (const char *)args->arg1;
@@ -242,10 +328,18 @@ static void before_filldir_common(hook_fargs6_t *args, void *udata)
     uint64_t ino = (uint64_t)args->arg4;
     int i, hide = 0;
 
+    if (!name || namlen <= 0 || namlen >= 96)
+        return;
+
+    /* Check /proc/self/map_files readdir filtering first */
+    if (feat_sus_map_should_hide_map_files_entry(name, namlen)) {
+        args->skip_origin = 1;
+        args->ret = 0;
+        return;
+    }
+
     if (__atomic_load_n(&g_path_count, __ATOMIC_ACQUIRE) +
         __atomic_load_n(&g_loop_count, __ATOMIC_ACQUIRE) <= 0)
-        return;
-    if (!name || namlen <= 0 || namlen >= 96)
         return;
     if (!should_apply_sus_path_to_current())
         return;
@@ -265,7 +359,8 @@ static void before_filldir_common(hook_fargs6_t *args, void *udata)
         for (i = 0; i < MAX_SUS_LOOP_PATHS; i++) {
             if (!g_loop_paths[i].used)
                 continue;
-            if (strncmp(name, g_loop_paths[i].base, (size_t)namlen) == 0 &&
+            if ((g_loop_paths[i].ino == 0 || g_loop_paths[i].ino == ino) &&
+                strncmp(name, g_loop_paths[i].base, (size_t)namlen) == 0 &&
                 g_loop_paths[i].base[namlen] == '\0') {
                 hide = 1;
                 break;
@@ -278,6 +373,80 @@ static void before_filldir_common(hook_fargs6_t *args, void *udata)
         args->skip_origin = 1;
         args->ret = 0;
     }
+}
+
+/* Parse hex integer after "ino:" inside an inotify fdinfo line */
+static uint64_t parse_fdinfo_ino(const char *line, size_t len)
+{
+    size_t i;
+
+    for (i = 0; i + 4 < len; i++) {
+        if (line[i] == 'i' && line[i + 1] == 'n' && line[i + 2] == 'o' && line[i + 3] == ':') {
+            uint64_t v = 0;
+            size_t j = i + 4;
+            int got = 0;
+            while (j < len) {
+                char c = line[j];
+                if (c >= '0' && c <= '9')      { v = (v << 4) | (uint64_t)(c - '0'); got = 1; }
+                else if (c >= 'a' && c <= 'f') { v = (v << 4) | (uint64_t)(c - 'a' + 10); got = 1; }
+                else if (c >= 'A' && c <= 'F') { v = (v << 4) | (uint64_t)(c - 'A' + 10); got = 1; }
+                else break;
+                j++;
+            }
+            return got ? v : 0;
+        }
+    }
+    return 0;
+}
+
+static void before_inotify_show_fdinfo(hook_fargs2_t *args, void *udata)
+{
+    void *m = (void *)args->arg0;
+
+    args->local.data0 = 0;
+    args->local.data1 = 0;
+    if (__atomic_load_n(&g_path_count, __ATOMIC_ACQUIRE) +
+        __atomic_load_n(&g_loop_count, __ATOMIC_ACQUIRE) <= 0)
+        return;
+    if (!sus_kptr_valid(m) || !should_apply_sus_path_to_current())
+        return;
+    args->local.data0 = (uint64_t)m;
+    args->local.data1 = rd_u64(m, OFF_SEQ_FILE_COUNT);
+}
+
+static void after_inotify_show_fdinfo(hook_fargs2_t *args, void *udata)
+{
+    void *m = (void *)args->local.data0;
+    uint64_t start_cnt = args->local.data1;
+    uint64_t end_cnt, rd_pos, wr_pos;
+    char *buf;
+
+    if (!m || !sus_kptr_valid(m))
+        return;
+    buf = (char *)rd_ptr(m, OFF_SEQ_FILE_BUF);
+    end_cnt = rd_u64(m, OFF_SEQ_FILE_COUNT);
+    if (!sus_kptr_valid(buf) || end_cnt <= start_cnt)
+        return;
+
+    rd_pos = start_cnt;
+    wr_pos = start_cnt;
+    while (rd_pos < end_cnt) {
+        uint64_t line_end = rd_pos;
+        uint64_t line_len, ino;
+        while (line_end < end_cnt && buf[line_end] != '\n')
+            line_end++;
+        if (line_end < end_cnt)
+            line_end++;
+        line_len = line_end - rd_pos;
+        ino = parse_fdinfo_ino(buf + rd_pos, (size_t)line_len);
+        if (ino == 0 || !is_dev_ino_hidden(0U, ino)) {
+            if (wr_pos != rd_pos)
+                memcpy(buf + wr_pos, buf + rd_pos, (size_t)line_len);
+            wr_pos += line_len;
+        }
+        rd_pos = line_end;
+    }
+    wr_u64(m, OFF_SEQ_FILE_COUNT, wr_pos);
 }
 
 static int add_entry(struct sus_path_entry *arr, int max_n, int *cnt, const char *pathname, int mark_inode)
@@ -335,7 +504,7 @@ int feat_add_sus_path(const char *pathname)
 
 int feat_add_sus_path_loop(const char *pathname)
 {
-    int rc = add_entry(g_loop_paths, MAX_SUS_LOOP_PATHS, &g_loop_count, pathname, 0);
+    int rc = add_entry(g_loop_paths, MAX_SUS_LOOP_PATHS, &g_loop_count, pathname, 1);
     SUS_LOGI("add_sus_path_loop '%s' rc=%d\n", pathname ? pathname : "", rc);
     return rc;
 }
@@ -349,7 +518,7 @@ int feat_set_sus_path_uid_filter(const char *app_strings)
     __atomic_store_n(&g_path_uid_filter_count, cnt, __ATOMIC_RELEASE);
     sus_unlock(&g_path_lock);
 
-    SUS_LOGI("set_sus_path_uid_filter count=%d\n", cnt);
+    SUS_LOGI("set_sus_path_uid_filter (allowlist) count=%d\n", cnt);
     return 0;
 }
 
@@ -411,7 +580,7 @@ int feat_sus_path_init(void)
 {
     int i, ok = 0;
 
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < NUM_PATH_HOOKS; i++) {
         hook_err_t err = HOOK_NO_ERR;
         g_hooks[i] = (void *)kallsyms_lookup_name(g_syms[i]);
         if (!g_hooks[i])
@@ -420,10 +589,16 @@ int feat_sus_path_init(void)
             err = hook_wrap4(g_hooks[i], before_do_sys_open, NULL, NULL);
         else if (i == 1)
             err = hook_wrap5(g_hooks[i], before_vfs_statx, NULL, NULL);
-        else if (i == 2 || i == 3)
+        else if (i == 2 || i == 3 || i == 9)
             err = hook_wrap1(g_hooks[i], before_sys_path_arg1, NULL, NULL);
-        else
+        else if (i >= 4 && i <= 7)
             err = hook_wrap6(g_hooks[i], before_filldir_common, NULL, NULL);
+        else if (i == 8)
+            err = hook_wrap2(g_hooks[i], before_inode_permission, NULL, NULL);
+        else if (i == 10)
+            err = hook_wrap2(g_hooks[i], before_inotify_show_fdinfo, after_inotify_show_fdinfo, NULL);
+        else if (i == 11)
+            err = hook_wrap3(g_hooks[i], before_inode_permission2, NULL, NULL);
 
         if (err == HOOK_NO_ERR) {
             g_hooked[i] = 1;
@@ -438,7 +613,7 @@ void feat_sus_path_exit(void)
     int i;
 
     feat_sus_path_clear();
-    for (i = 7; i >= 0; i--) {
+    for (i = NUM_PATH_HOOKS - 1; i >= 0; i--) {
         if (g_hooked[i] && g_hooks[i]) {
             unhook(g_hooks[i]);
             g_hooked[i] = 0;
