@@ -30,12 +30,59 @@ static int devname_is_suspicious(const char *dev)
     return 0;
 }
 
+static int dentry_chain_is_suspicious(void *dentry)
+{
+    void *cur = dentry;
+    int depth;
+    int saw_adb = 0;
+    int saw_modules = 0;
+    int saw_dex2oat = 0;
+
+    for (depth = 0; depth < 12 && sus_kptr_valid(cur); depth++) {
+        void *parent = rd_ptr(cur, OFF_DENTRY_D_PARENT);
+        const char *name = (const char *)rd_ptr(cur, OFF_DENTRY_D_NAME_NAME);
+        uint32_t len = rd_u32(cur, OFF_DENTRY_D_NAME_LEN);
+
+        if (sus_kptr_valid(name) && len > 0 && len < 96) {
+            char seg[96];
+            uint32_t n = len < (sizeof(seg) - 1) ? len : (uint32_t)(sizeof(seg) - 1);
+            memcpy(seg, name, n);
+            seg[n] = '\0';
+
+            if (sus_str_contains(seg, "debug_ramdisk") ||
+                sus_str_contains(seg, "zygisk") ||
+                sus_str_contains(seg, "magisk") ||
+                sus_str_contains(seg, "apatch") ||
+                sus_str_contains(seg, "susfs") ||
+                sus_str_contains(seg, "lsposed") ||
+                strcmp(seg, "ksu") == 0)
+                return 1;
+
+            if (strcmp(seg, "adb") == 0)
+                saw_adb = 1;
+            else if (strcmp(seg, "modules") == 0)
+                saw_modules = 1;
+            else if (sus_str_starts_with(seg, "dex2oat"))
+                saw_dex2oat = 1;
+        }
+
+        if (!sus_kptr_valid(parent) || parent == cur)
+            break;
+        cur = parent;
+    }
+
+    if (saw_adb && (saw_modules || saw_dex2oat))
+        return 1;
+
+    return 0;
+}
+
 static int mount_is_suspicious(void *vfsmnt)
 {
     uint8_t *mnt;
     const char *devname;
+    void *mnt_root;
     void *mp_dentry;
-    const char *mp_name;
     int mnt_id;
 
     if (!__atomic_load_n(&g_hide_sus_mnts, __ATOMIC_ACQUIRE))
@@ -55,15 +102,14 @@ static int mount_is_suspicious(void *vfsmnt)
     if (devname_is_suspicious(devname))
         return 1;
 
+    /* Walk vfsmnt->mnt_root to catch bind-mounts from /data/adb/modules/... (e.g. zygisk dex2oat) */
+    mnt_root = rd_ptr(vfsmnt, OFF_VFSMOUNT_MNT_ROOT);
+    if (dentry_chain_is_suspicious(mnt_root))
+        return 1;
+
     mp_dentry = rd_ptr(mnt, OFF_MOUNT_MNT_MOUNTPOINT);
-    if (sus_kptr_valid(mp_dentry)) {
-        mp_name = (const char *)rd_ptr(mp_dentry, OFF_DENTRY_D_NAME_NAME);
-        if (sus_kptr_valid(mp_name) &&
-            (sus_str_contains(mp_name, "debug_ramdisk") ||
-             sus_str_contains(mp_name, "ksu") ||
-             sus_str_contains(mp_name, "apatch")))
-            return 1;
-    }
+    if (dentry_chain_is_suspicious(mp_dentry))
+        return 1;
 
     return 0;
 }

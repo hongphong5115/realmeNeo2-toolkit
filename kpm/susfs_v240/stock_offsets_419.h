@@ -64,5 +64,9 @@
 #define OFF_SAD_TCLASS                 8UL
 #define OFF_PATH_MNT                   0UL
 #define OFF_PATH_DENTRY                8UL
+#define OFF_OPEN_FLAGS_OPEN_FLAG       0UL
+#define OFF_OPEN_FLAGS_MODE            4UL
+#define OFF_CTL_TABLE_PROCNAME         0UL
+#define OFF_CTL_TABLE_DATA             8UL
 
 #endif /* _SUSFS_STOCK_OFFSETS_419_H_ */

@@ -25,7 +25,9 @@ PROBE_C = r'''
 #include <linux/utsname.h>
 #include <linux/path.h>
 #include <linux/lsm_audit.h>
+#include <linux/sysctl.h>
 #include <../fs/mount.h>
+#include <../fs/internal.h>
 #include <../security/selinux/include/security.h>
 #include <../security/selinux/include/avc.h>
 
@@ -104,6 +106,11 @@ void dump_all(void) {
     DUMP(SAD_TCLASS, offsetof(struct selinux_audit_data, tclass));
     DUMP(PATH_MNT, offsetof(struct path, mnt));
     DUMP(PATH_DENTRY, offsetof(struct path, dentry));
+
+    DUMP(OPEN_FLAGS_OPEN_FLAG, offsetof(struct open_flags, open_flag));
+    DUMP(OPEN_FLAGS_MODE, offsetof(struct open_flags, mode));
+    DUMP(CTL_TABLE_PROCNAME, offsetof(struct ctl_table, procname));
+    DUMP(CTL_TABLE_DATA, offsetof(struct ctl_table, data));
 }
 '''
 

@@ -502,25 +502,42 @@ int c_main(int argc, const char **argv)
     }
 
     if (scmp(argv[1], "selinux_hide") == 0 && argc >= 3) {
-        struct st_sehide_status st;
-        memzero(&st, sizeof(st));
-        st.err = 126;
-        if (scmp(argv[2], "status") == 0) {
-            sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_GET_STATUS, (long)&st);
-            if (st.err == 0) {
-                wout(st.enabled ? "enabled=" : "enabled=");
-                wdec(1, st.enabled ? 1 : 0);
-                wout(" hooks=");
-                wdec(1, (long)st.hooks_active);
-                wout(" blocked=");
-                wdec(1, (long)st.blocked_count);
-                wout("\n");
+        if (scmp(argv[2], "add") == 0 && argc >= 4) {
+            struct st_sehide_context c;
+            memzero(&c, sizeof(c));
+            scpy(c.token, argv[3], sizeof(c.token));
+            c.err = 126;
+            sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_ADD_CONTEXT, (long)&c);
+            return c.err;
+        }
+        if (scmp(argv[2], "clear") == 0) {
+            struct st_sehide_context c;
+            memzero(&c, sizeof(c));
+            c.err = 126;
+            sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_CLEAR_CONTEXTS, (long)&c);
+            return c.err;
+        }
+        {
+            struct st_sehide_status st;
+            memzero(&st, sizeof(st));
+            st.err = 126;
+            if (scmp(argv[2], "status") == 0) {
+                sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_GET_STATUS, (long)&st);
+                if (st.err == 0) {
+                    wout("enabled=");
+                    wdec(1, st.enabled ? 1 : 0);
+                    wout(" hooks=");
+                    wdec(1, (long)st.hooks_active);
+                    wout(" blocked=");
+                    wdec(1, (long)st.blocked_count);
+                    wout("\n");
+                }
+                return st.err;
             }
+            st.enabled = (argv[2][0] == '1') ? 1 : 0;
+            sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_SET_ENABLED, (long)&st);
             return st.err;
         }
-        st.enabled = (argv[2][0] == '1') ? 1 : 0;
-        sc4(NR_REBOOT, (long)SEHIDE_MAGIC1, (long)SEHIDE_MAGIC2, (long)CMD_SEHIDE_SET_ENABLED, (long)&st);
-        return st.err;
     }
 
     if (scmp(argv[1], "dump_fsus") == 0 && argc >= 3) {

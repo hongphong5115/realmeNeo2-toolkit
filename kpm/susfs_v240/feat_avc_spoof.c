@@ -29,19 +29,40 @@ static int ctx_is_sus_domain(const char *ctx, uint32_t len)
 
     if (sus_str_contains(buf, ":su:") ||
         sus_str_contains(buf, ":magisk:") ||
+        sus_str_contains(buf, ":magisk_file:") ||
         sus_str_contains(buf, ":apatch:") ||
-        sus_str_contains(buf, ":ksu:"))
+        sus_str_contains(buf, ":ksu:") ||
+        sus_str_contains(buf, ":ksu_file:") ||
+        sus_str_contains(buf, ":xposed_data:") ||
+        sus_str_contains(buf, ":xposed_file:") ||
+        sus_str_contains(buf, ":lsposed_file:") ||
+        sus_str_contains(buf, ":zygisk:") ||
+        sus_str_contains(buf, ":zygisk_file:"))
         return 1;
     return 0;
+}
+
+static int sid_is_sus_domain(uint32_t sid)
+{
+    char *secdata = NULL;
+    uint32_t seclen = 0;
+    int is_sus = 0;
+
+    if (sid == 0 || sid == g_kernel_sid)
+        return 0;
+    if (g_secid_to_secctx(sid, &secdata, &seclen) == 0 && secdata) {
+        is_sus = ctx_is_sus_domain(secdata, seclen);
+        g_release_secctx(secdata, seclen);
+    }
+    return is_sus;
 }
 
 static void before_avc_post_cb(hook_fargs2_t *args, void *udata)
 {
     void *cad = (void *)args->arg1;
     void *sad;
-    uint32_t tsid;
-    char *secdata = NULL;
-    uint32_t seclen = 0;
+    uint32_t ssid, tsid;
+    uint32_t saved_ssid = 0, saved_tsid = 0;
 
     args->local.data0 = 0;
     args->local.data1 = 0;
@@ -55,27 +76,36 @@ static void before_avc_post_cb(hook_fargs2_t *args, void *udata)
     if (!sus_kptr_valid(sad))
         return;
 
+    ssid = rd_u32(sad, OFF_SAD_SSID);
     tsid = rd_u32(sad, OFF_SAD_TSID);
-    if (tsid == 0 || tsid == g_kernel_sid)
-        return;
 
-    if (g_secid_to_secctx(tsid, &secdata, &seclen) == 0 && secdata) {
-        int is_sus = ctx_is_sus_domain(secdata, seclen);
-        g_release_secctx(secdata, seclen);
-        if (is_sus) {
-            args->local.data0 = (uint64_t)sad;
-            args->local.data1 = (uint64_t)tsid;
-            wr_u32(sad, OFF_SAD_TSID, g_kernel_sid);
-        }
+    if (sid_is_sus_domain(ssid)) {
+        saved_ssid = ssid;
+        wr_u32(sad, OFF_SAD_SSID, g_kernel_sid);
+    }
+    if (sid_is_sus_domain(tsid)) {
+        saved_tsid = tsid;
+        wr_u32(sad, OFF_SAD_TSID, g_kernel_sid);
+    }
+
+    if (saved_ssid || saved_tsid) {
+        args->local.data0 = (uint64_t)sad;
+        args->local.data1 = (uint64_t)saved_ssid | ((uint64_t)saved_tsid << 32);
     }
 }
 
 static void after_avc_post_cb(hook_fargs2_t *args, void *udata)
 {
     void *sad = (void *)args->local.data0;
-    uint32_t orig_tsid = (uint32_t)args->local.data1;
+    uint64_t packed = args->local.data1;
+    uint32_t orig_ssid = (uint32_t)(packed & 0xffffffffULL);
+    uint32_t orig_tsid = (uint32_t)(packed >> 32);
 
-    if (sad && orig_tsid)
+    if (!sad)
+        return;
+    if (orig_ssid)
+        wr_u32(sad, OFF_SAD_SSID, orig_ssid);
+    if (orig_tsid)
         wr_u32(sad, OFF_SAD_TSID, orig_tsid);
 }
 

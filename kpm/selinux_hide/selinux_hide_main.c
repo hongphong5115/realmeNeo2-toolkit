@@ -26,16 +26,40 @@ extern int is_su_allow_uid(uid_t uid);
 typedef unsigned long (*arch_copy_from_user_fn_t)(void *to, const void __user *from, unsigned long n);
 static arch_copy_from_user_fn_t g_copy_from_user = NULL;
 
-#define SEHIDE_EINVAL 22
+#define SEHIDE_EACCES 13
 #define SEHIDE_EFAULT 14
+#define SEHIDE_EINVAL 22
+#define SEHIDE_ENOSPC 28
+
+#define MAX_CUSTOM_CTXS 32
+
+typedef struct {
+    volatile int locked;
+} sehide_lock_t;
+
+static inline void sehide_lock(sehide_lock_t *l)
+{
+    while (__atomic_test_and_set(&l->locked, __ATOMIC_ACQUIRE))
+        __asm__ volatile("yield" ::: "memory");
+}
+
+static inline void sehide_unlock(sehide_lock_t *l)
+{
+    __atomic_clear(&l->locked, __ATOMIC_RELEASE);
+}
 
 static int g_enabled = 0;
 static unsigned int g_blocked_count = 0;
 
+static sehide_lock_t g_ctx_lock = { 0 };
+static char g_custom_ctxs[MAX_CUSTOM_CTXS][SEHIDE_MAX_TOKEN_LEN];
+static int g_custom_used[MAX_CUSTOM_CTXS] = { 0 };
+static unsigned int g_custom_count = 0;
+
 static void *g_reboot_addr = NULL;
 static int g_reboot_hooked = 0;
 
-#define NUM_SE_HOOKS 6
+#define NUM_SE_HOOKS 7
 static void *g_se_addrs[NUM_SE_HOOKS] = { NULL };
 static int g_se_hooked[NUM_SE_HOOKS] = { 0 };
 static const char *g_se_syms[NUM_SE_HOOKS] = {
@@ -45,6 +69,7 @@ static const char *g_se_syms[NUM_SE_HOOKS] = {
     "security_setprocattr",             /* 3: 3 args (no overlap with APatch built-in selinux_setprocattr) */
     "selinux_inode_setxattr",           /* 4: 5 args */
     "selinux_status_update_policyload", /* 5: 2 args */
+    "security_read_policy",             /* 6: 3 args (blocks raw /sys/fs/selinux/policy dump for apps) */
 };
 
 static inline int kptr_ok(const void *p)
@@ -104,6 +129,20 @@ static int ctx_is_root_framework(const char *ctx, size_t len)
         str_has(buf, ":zygisk:") ||
         str_has(buf, ":zygisk_file:"))
         return 1;
+
+    if (__atomic_load_n(&g_custom_count, __ATOMIC_ACQUIRE) > 0) {
+        int i, hit = 0;
+        sehide_lock(&g_ctx_lock);
+        for (i = 0; i < MAX_CUSTOM_CTXS; i++) {
+            if (g_custom_used[i] && str_has(buf, g_custom_ctxs[i])) {
+                hit = 1;
+                break;
+            }
+        }
+        sehide_unlock(&g_ctx_lock);
+        if (hit)
+            return 1;
+    }
 
     return 0;
 }
@@ -179,6 +218,62 @@ static void before_status_policyload(hook_fargs2_t *args, void *udata)
     }
 }
 
+/* security_read_policy(state, data, len) */
+static void before_read_policy(hook_fargs3_t *args, void *udata)
+{
+    if (!__atomic_load_n(&g_enabled, __ATOMIC_ACQUIRE))
+        return;
+    if (!is_target_app())
+        return;
+    __atomic_fetch_add(&g_blocked_count, 1U, __ATOMIC_RELAXED);
+    args->skip_origin = 1;
+    args->ret = (uint64_t)-SEHIDE_EACCES;
+}
+
+static int add_custom_ctx(const char *tok)
+{
+    int i, slot = -1;
+    size_t k = 0;
+
+    if (!tok || !tok[0])
+        return -SEHIDE_EINVAL;
+
+    sehide_lock(&g_ctx_lock);
+    for (i = 0; i < MAX_CUSTOM_CTXS; i++) {
+        if (g_custom_used[i] && strcmp(g_custom_ctxs[i], tok) == 0) {
+            sehide_unlock(&g_ctx_lock);
+            return 0;
+        }
+        if (!g_custom_used[i] && slot < 0)
+            slot = i;
+    }
+    if (slot < 0) {
+        sehide_unlock(&g_ctx_lock);
+        return -SEHIDE_ENOSPC;
+    }
+    while (tok[k] && k + 1 < SEHIDE_MAX_TOKEN_LEN) {
+        g_custom_ctxs[slot][k] = tok[k];
+        k++;
+    }
+    g_custom_ctxs[slot][k] = '\0';
+    g_custom_used[slot] = 1;
+    __atomic_fetch_add(&g_custom_count, 1U, __ATOMIC_RELEASE);
+    sehide_unlock(&g_ctx_lock);
+    return 0;
+}
+
+static void clear_custom_ctxs(void)
+{
+    int i;
+    sehide_lock(&g_ctx_lock);
+    for (i = 0; i < MAX_CUSTOM_CTXS; i++) {
+        g_custom_used[i] = 0;
+        g_custom_ctxs[i][0] = '\0';
+    }
+    __atomic_store_n(&g_custom_count, 0U, __ATOMIC_RELEASE);
+    sehide_unlock(&g_ctx_lock);
+}
+
 static unsigned int count_active_hooks(void)
 {
     unsigned int n = 0;
@@ -239,6 +334,30 @@ static void before_sys_reboot(hook_fargs1_t *args, void *udata)
         }
         break;
 
+    case CMD_SEHIDE_ADD_CONTEXT: {
+        struct st_sehide_context c;
+        memset(&c, 0, sizeof(c));
+        if (g_copy_from_user && g_copy_from_user(&c, uarg, sizeof(c)) == 0) {
+            c.token[SEHIDE_MAX_TOKEN_LEN - 1] = '\0';
+            c.err = add_custom_ctx(c.token);
+            c.custom_count = __atomic_load_n(&g_custom_count, __ATOMIC_RELAXED);
+            compat_copy_to_user(uarg, &c, sizeof(c));
+        } else {
+            args->ret = (uint64_t)-SEHIDE_EFAULT;
+        }
+        break;
+    }
+
+    case CMD_SEHIDE_CLEAR_CONTEXTS: {
+        struct st_sehide_context c;
+        memset(&c, 0, sizeof(c));
+        clear_custom_ctxs();
+        c.custom_count = 0;
+        c.err = 0;
+        compat_copy_to_user(uarg, &c, sizeof(c));
+        break;
+    }
+
     default:
         args->ret = (uint64_t)-SEHIDE_EINVAL;
         break;
@@ -269,6 +388,7 @@ static long sehide_init(const char *args, const char *event, void *__user reserv
         case 3: err = hook_wrap3(g_se_addrs[i], before_ctx_arg1_len2, NULL, NULL); break;
         case 4: err = hook_wrap5(g_se_addrs[i], before_inode_setxattr, NULL, NULL); break;
         case 5: err = hook_wrap2(g_se_addrs[i], before_status_policyload, NULL, NULL); break;
+        case 6: err = hook_wrap3(g_se_addrs[i], before_read_policy, NULL, NULL); break;
         }
         if (err == HOOK_NO_ERR) {
             g_se_hooked[i] = 1;
@@ -293,6 +413,7 @@ static long sehide_ctl0(const char *args, char *__user out_msg, int outlen)
             __atomic_store_n(&g_enabled, 1, __ATOMIC_SEQ_CST);
         else if (!strcmp(args, "enable 0") || !strcmp(args, "0"))
             __atomic_store_n(&g_enabled, 0, __ATOMIC_SEQ_CST);
+    clear_custom_ctxs();
     }
 
     len = snprintf(msg, sizeof(msg), "selinux_hide enabled=%d hooks=%u/%d blocked=%u",
@@ -314,6 +435,7 @@ static long sehide_exit(void *__user reserved)
     int i;
 
     __atomic_store_n(&g_enabled, 0, __ATOMIC_SEQ_CST);
+    clear_custom_ctxs();
     for (i = NUM_SE_HOOKS - 1; i >= 0; i--) {
         if (g_se_hooked[i] && g_se_addrs[i]) {
             unhook(g_se_addrs[i]);
