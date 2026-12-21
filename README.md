@@ -31,6 +31,7 @@ Self-contained scripts, manifests, configs, and recovery notes for **Realme GT N
 | [modules/susfs4ksu/](modules/susfs4ksu/) | Lightweight APatch Module (`id=susfs4ksu`) providing 4-stage Auto-Start boot scripts + `ksu_susfs` & `susfs_ctl` + `action.sh` |
 | [android/susfs_manager/](android/susfs_manager/) | Native Jetpack Compose Android APK (`org.susfs.manager`) using pure `top.yukonga.miuix` (`0.9.5-rc06`, Dark OLED) + `libsu` `6.0.0`, launched solely via APatch `action.sh` |
 | [scripts/build_susfs_v240.sh](scripts/build_susfs_v240.sh) | Builds `out/kpm/SuSFS.kpm`; `scripts/build_selinux_hide_kpm.sh` builds `out/kpm/selinux_hide.kpm`; `scripts/build_ksu_susfs.sh` builds `out/bin/ksu_susfs`; `scripts/build_susfs4ksu_module.sh` packages `out/modules/susfs4ksu-v2.4.0.zip`; `scripts/build_susfs_apk.ps1` builds & signs `out/apk/SuSFS-v2.4.0-release.apk` |
+| [docs/susfs_configuration_guide.md](docs/susfs_configuration_guide.md) | Complete Vietnamese configuration & toggle reference covering all 9 `org.susfs.manager` tabs, CLI options (`open_redirect`, `selinux_hide add/clear`), and APatch + `nomount` coexistence rules |
 
 ---
 
