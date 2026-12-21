@@ -1,0 +1,591 @@
+#!/system/bin/sh
+# susfs_ctl - Backend controller for SuSFS Manager (APatch) v2.4.0
+# Manages /data/adb/susfs_manager/{config.json,config.env}, 4-stage boot apply,
+# FSUS v1 legacy import, SukiSU-Nova JSON backup/restore, and Slot Info.
+
+MODDIR="/data/adb/modules/susfs_manager_apatch"
+SCRIPT_DIR="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
+[ -x "$SCRIPT_DIR/bin/ksu_susfs" ] && MODDIR="$SCRIPT_DIR"
+
+CLI="$MODDIR/bin/ksu_susfs"
+CFG_DIR="/data/adb/susfs_manager"
+CFG_JSON="$CFG_DIR/config.json"
+CFG_ENV="$CFG_DIR/config.env"
+LOG_FILE="$CFG_DIR/susfs.log"
+BACKUP_DIR="/sdcard/Download"
+RESETPROP_BIN="/data/adb/ap/bin/resetprop"
+[ -x "$RESETPROP_BIN" ] || RESETPROP_BIN="$(command -v resetprop 2>/dev/null || echo resetprop)"
+
+mkdir -p "$CFG_DIR" "$CFG_DIR/backups" 2>/dev/null
+
+log_msg() {
+    printf '%s: %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo boot)" "$*" >> "$LOG_FILE"
+}
+
+json_escape() {
+    [ -z "$1" ] && return 0
+    printf '%s\n' "$1" | awk 'BEGIN{ORS=""} {
+        gsub(/\\/, "\\\\");
+        gsub(/"/, "\\\"");
+        gsub(/\r/, "");
+        gsub(/\t/, "\\t");
+        if (NR > 1) printf "\\n";
+        printf "%s", $0;
+    }'
+}
+
+kpm_is_loaded() {
+    ver=$("$CLI" show version 2>/dev/null)
+    [ -n "$ver" ] && [ "$ver" != "unknown" ]
+}
+
+init_default_config() {
+    if [ ! -f "$CFG_ENV" ]; then
+        cat <<'EOF' > "$CFG_ENV"
+uname_value=default
+build_time_value=default
+execute_in_post_fs_data=false
+auto_start_enabled=false
+enable_log=false
+hide_sus_mounts_for_all_procs=true
+enable_hide_bl=false
+enable_cleanup_residue=false
+enable_avc_log_spoofing=false
+apatch_uid_mode=non_su
+cmdline_or_bootconfig_path=
+sus_paths=
+sus_loop_paths=
+sus_maps=
+kstat_configs=
+add_kstat_paths=
+priority_uid_filter=
+sus_path_uid_filter=
+EOF
+    fi
+    if [ ! -f "$CFG_JSON" ]; then
+        env_to_json > "$CFG_JSON"
+    fi
+}
+
+get_env_val() {
+    key="$1"
+    def="$2"
+    if [ -f "$CFG_ENV" ]; then
+        val=$(grep -m 1 "^${key}=" "$CFG_ENV" 2>/dev/null | cut -d'=' -f2-)
+        if [ -n "$val" ]; then
+            printf '%s' "$val"
+            return
+        fi
+    fi
+    printf '%s' "$def"
+}
+
+csv_to_json_array() {
+    str="$1"
+    sep="$2"
+    first=1
+    printf '['
+    if [ -n "$str" ]; then
+        if [ "$sep" = ";;" ]; then
+            # Replace ;; with newline using awk
+            printf '%s\n' "$str" | awk -F';;' '{for(i=1;i<=NF;i++) if($i!="") print $i}' | while IFS= read -r item; do
+                [ -z "$item" ] && continue
+                [ "$first" -eq 0 ] && printf ','
+                printf '"%s"' "$(json_escape "$item")"
+                first=0
+            done
+        else
+            oldifs="$IFS"
+            IFS="$sep"
+            for item in $str; do
+                [ -z "$item" ] && continue
+                [ "$first" -eq 0 ] && printf ','
+                printf '"%s"' "$(json_escape "$item")"
+                first=0
+            done
+            IFS="$oldifs"
+        fi
+    fi
+    printf ']'
+}
+
+env_to_json() {
+    u=$(get_env_val uname_value default)
+    bt=$(get_env_val build_time_value default)
+    epf=$(get_env_val execute_in_post_fs_data false)
+    as=$(get_env_val auto_start_enabled false)
+    el=$(get_env_val enable_log false)
+    hm=$(get_env_val hide_sus_mounts_for_all_procs true)
+    hbl=$(get_env_val enable_hide_bl false)
+    cr=$(get_env_val enable_cleanup_residue false)
+    avc=$(get_env_val enable_avc_log_spoofing false)
+    um=$(get_env_val apatch_uid_mode non_su)
+    cmd=$(get_env_val cmdline_or_bootconfig_path "")
+    sp=$(get_env_val sus_paths "")
+    slp=$(get_env_val sus_loop_paths "")
+    sm=$(get_env_val sus_maps "")
+    kc=$(get_env_val kstat_configs "")
+    akp=$(get_env_val add_kstat_paths "")
+    puf=$(get_env_val priority_uid_filter "")
+    spuf=$(get_env_val sus_path_uid_filter "")
+
+    [ "$epf" = "true" ] || epf=false
+    [ "$as" = "true" ] || as=false
+    [ "$el" = "true" ] || el=false
+    [ "$hm" = "false" ] || hm=true
+    [ "$hbl" = "true" ] || hbl=false
+    [ "$cr" = "true" ] || cr=false
+    [ "$avc" = "true" ] || avc=false
+
+    printf '{\n'
+    printf '  "uname_value": "%s",\n' "$(json_escape "$u")"
+    printf '  "build_time_value": "%s",\n' "$(json_escape "$bt")"
+    printf '  "execute_in_post_fs_data": %s,\n' "$epf"
+    printf '  "auto_start_enabled": %s,\n' "$as"
+    printf '  "enable_log": %s,\n' "$el"
+    printf '  "hide_sus_mounts_for_all_procs": %s,\n' "$hm"
+    printf '  "enable_hide_bl": %s,\n' "$hbl"
+    printf '  "enable_cleanup_residue": %s,\n' "$cr"
+    printf '  "enable_avc_log_spoofing": %s,\n' "$avc"
+    printf '  "apatch_uid_mode": "%s",\n' "$(json_escape "$um")"
+    printf '  "cmdline_or_bootconfig_path": "%s",\n' "$(json_escape "$cmd")"
+    printf '  "sus_paths": %s,\n' "$(csv_to_json_array "$sp" ";")"
+    printf '  "sus_loop_paths": %s,\n' "$(csv_to_json_array "$slp" ";")"
+    printf '  "sus_maps": %s,\n' "$(csv_to_json_array "$sm" ";")"
+    printf '  "kstat_configs": %s,\n' "$(csv_to_json_array "$kc" ";;")"
+    printf '  "add_kstat_paths": %s,\n' "$(csv_to_json_array "$akp" ";")"
+    printf '  "priority_uid_filter": %s,\n' "$(csv_to_json_array "$puf" ",")"
+    printf '  "sus_path_uid_filter": %s\n' "$(csv_to_json_array "$spuf" ",")"
+    printf '}\n'
+}
+
+apply_kstat_static_line() {
+    # Format: path|ino|dev|nlink|size|atime_sec|atime_nsec|mtime_sec|mtime_nsec|ctime_sec|ctime_nsec|blocks|blksize
+    line="$1"
+    [ -z "$line" ] && return
+    oldifs="$IFS"
+    IFS='|'
+    set -- $line
+    IFS="$oldifs"
+    [ $# -lt 13 ] && return
+    "$CLI" add_sus_kstat_statically "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}" "${12}" "${13}" >/dev/null 2>&1
+}
+
+run_hide_bl() {
+    [ ! -x "$RESETPROP_BIN" ] && return
+    log_msg "Running hide_bl_script (Shamiko-derived)"
+    check_reset_prop() {
+        val=$("$RESETPROP_BIN" "$1" 2>/dev/null)
+        [ -z "$val" ] || [ "$val" = "$2" ] || "$RESETPROP_BIN" "$1" "$2"
+    }
+    check_missing_prop() {
+        val=$("$RESETPROP_BIN" "$1" 2>/dev/null)
+        [ -z "$val" ] && "$RESETPROP_BIN" "$1" "$2"
+    }
+    check_missing_match_prop() {
+        val=$("$RESETPROP_BIN" "$1" 2>/dev/null)
+        [ -z "$val" ] || [ "$val" = "$2" ] || "$RESETPROP_BIN" "$1" "$2"
+        [ -z "$val" ] && "$RESETPROP_BIN" "$1" "$2"
+    }
+    contains_reset_prop() {
+        case "$("$RESETPROP_BIN" "$1" 2>/dev/null)" in
+            *"$2"*) "$RESETPROP_BIN" "$1" "$3" ;;
+        esac
+    }
+    check_missing_prop "ro.boot.vbmeta.invalidate_on_error" "yes"
+    check_missing_match_prop "ro.boot.vbmeta.avb_version" "1.2"
+    check_missing_match_prop "ro.boot.vbmeta.hash_alg" "sha256"
+    check_missing_prop "ro.boot.vbmeta.size" "19968"
+    check_missing_match_prop "ro.boot.vbmeta.device_state" "locked"
+    check_missing_match_prop "ro.boot.verifiedbootstate" "green"
+    check_reset_prop "ro.boot.flash.locked" "1"
+    check_reset_prop "ro.boot.veritymode" "enforcing"
+    check_reset_prop "ro.boot.warranty_bit" "0"
+    check_reset_prop "ro.warranty_bit" "0"
+    check_reset_prop "ro.debuggable" "0"
+    check_reset_prop "ro.force.debuggable" "0"
+    check_reset_prop "ro.secure" "1"
+    check_reset_prop "ro.adb.secure" "1"
+    check_reset_prop "ro.build.type" "user"
+    check_reset_prop "ro.build.tags" "release-keys"
+    check_reset_prop "ro.vendor.boot.warranty_bit" "0"
+    check_reset_prop "ro.vendor.warranty_bit" "0"
+    check_missing_match_prop "vendor.boot.vbmeta.device_state" "locked"
+    check_missing_match_prop "vendor.boot.verifiedbootstate" "green"
+    check_reset_prop "sys.oem_unlock_allowed" "0"
+    check_reset_prop "ro.secureboot.lockstate" "locked"
+    check_missing_match_prop "ro.boot.realmebootstate" "green"
+    check_reset_prop "ro.boot.realme.lockstate" "1"
+    check_reset_prop "ro.crypto.state" "encrypted"
+    contains_reset_prop "ro.bootmode" "recovery" "unknown"
+    contains_reset_prop "ro.boot.bootmode" "recovery" "unknown"
+    contains_reset_prop "vendor.boot.bootmode" "recovery" "unknown"
+    [ -n "$("$RESETPROP_BIN" ro.kernel.qemu 2>/dev/null)" ] && "$RESETPROP_BIN" ro.kernel.qemu ""
+}
+
+run_cleanup_residue() {
+    log_msg "Running cleanup_residue"
+    for p in \
+        "/data/local/stryker/" "/data/system/AppRetention" "/data/local/tmp/luckys" \
+        "/data/local/tmp/HyperCeiler" "/data/local/tmp/simpleHook" "/data/local/tmp/DisabledAllGoogleServices" \
+        "/data/local/MIO" "/data/DNA" "/data/local/tmp/cleaner_starter" \
+        "/data/local/tmp/byyang" "/data/local/tmp/mount_mask" "/data/local/tmp/mount_mark" \
+        "/data/local/tmp/scriptTMP" "/data/local/luckys" "/data/local/tmp/horae_control.log" \
+        "/data/gpu_freq_table.conf" "/storage/emulated/0/Download/advanced/" \
+        "/storage/emulated/0/Documents/advanced/" "/storage/emulated/0/Android/naki/" \
+        "/data/swap_config.conf" "/data/local/tmp/resetprop" "/dev/cpuset/AppOpt/" \
+        "/storage/emulated/0/Android/Clash/" "/storage/emulated/0/Android/Yume-Yunyun/" \
+        "/data/local/tmp/Surfing_update" "/data/encore/custom_default_cpu_gov" \
+        "/data/encore/default_cpu_gov" "/data/local/tmp/yshell" "/data/local/tmp/encore_logo.png" \
+        "/storage/emulated/0/legacy/" "/storage/emulated/0/elgg/" "/data/system/junge/" \
+        "/data/local/tmp/mount_namespace"
+    do
+        [ -e "$p" ] && rm -rf "$p" 2>/dev/null
+    done
+}
+
+apply_live_all() {
+    init_default_config
+    if ! kpm_is_loaded; then
+        echo "susfs_v240.kpm is not loaded" >&2
+        return 1
+    fi
+
+    "$CLI" clear_all >/dev/null 2>&1
+
+    el=$(get_env_val enable_log false)
+    [ "$el" = "true" ] && "$CLI" enable_log 1 || "$CLI" enable_log 0
+
+    avc=$(get_env_val enable_avc_log_spoofing false)
+    [ "$avc" = "true" ] && "$CLI" enable_avc_log_spoofing 1 || "$CLI" enable_avc_log_spoofing 0
+
+    hm=$(get_env_val hide_sus_mounts_for_all_procs true)
+    [ "$hm" = "false" ] && "$CLI" hide_sus_mnts_for_non_su_procs 0 || "$CLI" hide_sus_mnts_for_non_su_procs 1
+
+    um=$(get_env_val apatch_uid_mode non_su)
+    "$CLI" set_uid_mode "$um" >/dev/null 2>&1
+
+    u=$(get_env_val uname_value default)
+    bt=$(get_env_val build_time_value default)
+    if [ "$u" != "default" ] || [ "$bt" != "default" ]; then
+        "$CLI" set_uname "$u" "$bt" >/dev/null 2>&1
+    fi
+
+    cmd=$(get_env_val cmdline_or_bootconfig_path "")
+    if [ -n "$cmd" ] && [ -r "$cmd" ]; then
+        "$CLI" set_cmdline_or_bootconfig "$cmd" >/dev/null 2>&1
+    fi
+
+    sp=$(get_env_val sus_paths "")
+    if [ -n "$sp" ]; then
+        oldifs="$IFS"; IFS=';'
+        for p in $sp; do
+            [ -n "$p" ] && "$CLI" add_sus_path "$p" >/dev/null 2>&1
+        done
+        IFS="$oldifs"
+    fi
+
+    slp=$(get_env_val sus_loop_paths "")
+    if [ -n "$slp" ]; then
+        oldifs="$IFS"; IFS=';'
+        for p in $slp; do
+            [ -n "$p" ] && "$CLI" add_sus_path_loop "$p" >/dev/null 2>&1
+        done
+        IFS="$oldifs"
+    fi
+
+    sm=$(get_env_val sus_maps "")
+    if [ -n "$sm" ]; then
+        oldifs="$IFS"; IFS=';'
+        for p in $sm; do
+            [ -n "$p" ] && "$CLI" add_sus_map "$p" >/dev/null 2>&1
+        done
+        IFS="$oldifs"
+    fi
+
+    akp=$(get_env_val add_kstat_paths "")
+    if [ -n "$akp" ]; then
+        oldifs="$IFS"; IFS=';'
+        for p in $akp; do
+            [ -n "$p" ] && "$CLI" add_sus_kstat "$p" >/dev/null 2>&1
+        done
+        IFS="$oldifs"
+    fi
+
+    kc=$(get_env_val kstat_configs "")
+    if [ -n "$kc" ]; then
+        printf '%s\n' "$kc" | awk -F';;' '{for(i=1;i<=NF;i++) if($i!="") print $i}' | while IFS= read -r line; do
+            apply_kstat_static_line "$line"
+        done
+    fi
+
+    spuf=$(get_env_val sus_path_uid_filter "")
+    if [ -n "$spuf" ]; then
+        "$CLI" set_sus_path_uid_filter "$spuf" >/dev/null 2>&1
+    else
+        "$CLI" set_sus_path_uid_filter clear >/dev/null 2>&1
+    fi
+
+    puf=$(get_env_val priority_uid_filter "")
+    if [ -n "$puf" ]; then
+        "$CLI" set_priority_uid_filter "$puf" >/dev/null 2>&1
+    else
+        "$CLI" set_priority_uid_filter clear >/dev/null 2>&1
+    fi
+
+    log_msg "Applied full SuSFS v2.4.0 configuration live"
+    return 0
+}
+
+apply_stage() {
+    stage="$1"
+    init_default_config
+    as=$(get_env_val auto_start_enabled false)
+    [ "$as" = "true" ] || return 0
+    kpm_is_loaded || { log_msg "[$stage] susfs_v240.kpm not loaded, skipping"; return 0; }
+
+    epf=$(get_env_val execute_in_post_fs_data false)
+    u=$(get_env_val uname_value default)
+    bt=$(get_env_val build_time_value default)
+
+    case "$stage" in
+        post-fs-data)
+            log_msg "[post-fs-data] start"
+            el=$(get_env_val enable_log false)
+            [ "$el" = "true" ] && "$CLI" enable_log 1 || "$CLI" enable_log 0
+            avc=$(get_env_val enable_avc_log_spoofing false)
+            [ "$avc" = "true" ] && "$CLI" enable_avc_log_spoofing 1 || "$CLI" enable_avc_log_spoofing 0
+            hm=$(get_env_val hide_sus_mounts_for_all_procs true)
+            [ "$hm" = "false" ] && "$CLI" hide_sus_mnts_for_non_su_procs 0 || "$CLI" hide_sus_mnts_for_non_su_procs 1
+            um=$(get_env_val apatch_uid_mode non_su)
+            "$CLI" set_uid_mode "$um" >/dev/null 2>&1
+            cmd=$(get_env_val cmdline_or_bootconfig_path "")
+            [ -n "$cmd" ] && [ -r "$cmd" ] && "$CLI" set_cmdline_or_bootconfig "$cmd" >/dev/null 2>&1
+            if [ "$epf" = "true" ] && { [ "$u" != "default" ] || [ "$bt" != "default" ]; }; then
+                "$CLI" set_uname "$u" "$bt" >/dev/null 2>&1
+            fi
+            akp=$(get_env_val add_kstat_paths "")
+            if [ -n "$akp" ]; then
+                oldifs="$IFS"; IFS=';'
+                for p in $akp; do
+                    [ -n "$p" ] && "$CLI" add_sus_kstat "$p" >/dev/null 2>&1
+                done
+                IFS="$oldifs"
+            fi
+            ;;
+        post-mount)
+            akp=$(get_env_val add_kstat_paths "")
+            if [ -n "$akp" ]; then
+                oldifs="$IFS"; IFS=';'
+                for p in $akp; do
+                    [ -n "$p" ] && "$CLI" update_sus_kstat "$p" >/dev/null 2>&1
+                done
+                IFS="$oldifs"
+            fi
+            ;;
+        service)
+            log_msg "[service] start"
+            if [ "$epf" != "true" ] && { [ "$u" != "default" ] || [ "$bt" != "default" ]; }; then
+                "$CLI" set_uname "$u" "$bt" >/dev/null 2>&1
+            fi
+            sp=$(get_env_val sus_paths "")
+            if [ -n "$sp" ]; then
+                oldifs="$IFS"; IFS=';'
+                for p in $sp; do [ -n "$p" ] && "$CLI" add_sus_path "$p" >/dev/null 2>&1; done
+                IFS="$oldifs"
+            fi
+            slp=$(get_env_val sus_loop_paths "")
+            if [ -n "$slp" ]; then
+                oldifs="$IFS"; IFS=';'
+                for p in $slp; do [ -n "$p" ] && "$CLI" add_sus_path_loop "$p" >/dev/null 2>&1; done
+                IFS="$oldifs"
+            fi
+            sm=$(get_env_val sus_maps "")
+            if [ -n "$sm" ]; then
+                oldifs="$IFS"; IFS=';'
+                for p in $sm; do [ -n "$p" ] && "$CLI" add_sus_map "$p" >/dev/null 2>&1; done
+                IFS="$oldifs"
+            fi
+            kc=$(get_env_val kstat_configs "")
+            if [ -n "$kc" ]; then
+                printf '%s\n' "$kc" | awk -F';;' '{for(i=1;i<=NF;i++) if($i!="") print $i}' | while IFS= read -r line; do
+                    apply_kstat_static_line "$line"
+                done
+            fi
+            spuf=$(get_env_val sus_path_uid_filter "")
+            [ -n "$spuf" ] && "$CLI" set_sus_path_uid_filter "$spuf" >/dev/null 2>&1
+            puf=$(get_env_val priority_uid_filter "")
+            [ -n "$puf" ] && "$CLI" set_priority_uid_filter "$puf" >/dev/null 2>&1
+            [ "$(get_env_val enable_cleanup_residue false)" = "true" ] && run_cleanup_residue
+            if [ "$(get_env_val enable_hide_bl false)" = "true" ]; then
+                (sleep 20; run_hide_bl) &
+            fi
+            ;;
+        boot-completed)
+            log_msg "[boot-completed] re-applying UID filters & loop paths"
+            slp=$(get_env_val sus_loop_paths "")
+            if [ -n "$slp" ]; then
+                oldifs="$IFS"; IFS=';'
+                for p in $slp; do [ -n "$p" ] && "$CLI" add_sus_path_loop "$p" >/dev/null 2>&1; done
+                IFS="$oldifs"
+            fi
+            spuf=$(get_env_val sus_path_uid_filter "")
+            [ -n "$spuf" ] && "$CLI" set_sus_path_uid_filter "$spuf" >/dev/null 2>&1
+            puf=$(get_env_val priority_uid_filter "")
+            [ -n "$puf" ] && "$CLI" set_priority_uid_filter "$puf" >/dev/null 2>&1
+            ;;
+    esac
+}
+
+cmd_status() {
+    ver=$("$CLI" show version 2>/dev/null)
+    var=$("$CLI" show variant 2>/dev/null)
+    feats=$("$CLI" show enabled_features 2>/dev/null)
+    loaded=false
+    if [ -n "$ver" ]; then
+        loaded=true
+    else
+        ver="Unknown"
+        var="Unknown"
+    fi
+    slot=$(getprop ro.boot.slot_suffix 2>/dev/null)
+    [ -z "$slot" ] && slot="non-ab"
+    krel=$(uname -r 2>/dev/null)
+    kver=$(uname -v 2>/dev/null)
+    dev_mfr=$(getprop ro.product.manufacturer 2>/dev/null)
+    dev_mdl=$(getprop ro.product.model 2>/dev/null)
+    dev_rel=$(getprop ro.build.version.release 2>/dev/null)
+    dev_info="$dev_mfr $dev_mdl (Android $dev_rel)"
+
+    # Encode features as JSON array
+    feat_json="["
+    first=1
+    for f in $feats; do
+        [ -z "$f" ] && continue
+        [ "$first" -eq 0 ] && feat_json="$feat_json,"
+        feat_json="$feat_json\"$(json_escape "$f")\""
+        first=0
+    done
+    feat_json="$feat_json]"
+
+    printf '{\n'
+    printf '  "loaded": %s,\n' "$loaded"
+    printf '  "version": "%s",\n' "$(json_escape "$ver")"
+    printf '  "variant": "%s",\n' "$(json_escape "$var")"
+    printf '  "implementation": "APatch KPM (susfs_v240)",\n'
+    printf '  "activeSlot": "%s",\n' "$(json_escape "$slot")"
+    printf '  "kernelRelease": "%s",\n' "$(json_escape "$krel")"
+    printf '  "kernelVersion": "%s",\n' "$(json_escape "$kver")"
+    printf '  "deviceInfo": "%s",\n' "$(json_escape "$dev_info")"
+    printf '  "enabledFeatures": %s\n' "$feat_json"
+    printf '}\n'
+}
+
+cmd_list_apps() {
+    # Fast parse /data/system/packages.list -> JSON array of {pkg, uid, system}
+    printf '['
+    if [ -r /data/system/packages.list ]; then
+        awk '$2 >= 10000 && $2 <= 19999 {
+            pkg=$1; uid=$2;
+            sys=(pkg ~ /^(com\.android\.|android|com\.google\.android\.overlay|com\.oplus\.|com\.coloros\.|com\.qualcomm\.|com\.qti\.)/) ? "true" : "false";
+            if (n > 0) printf ",";
+            printf "{\"pkg\":\"%s\",\"uid\":%d,\"system\":%s}", pkg, uid, sys;
+            n++;
+        }' /data/system/packages.list
+    fi
+    printf ']\n'
+}
+
+cmd_import_fsus() {
+    src="$1"
+    [ -r "$src" ] || { echo "File not found: $src" >&2; return 1; }
+    init_default_config
+    tmp_env="$CFG_ENV.tmp"
+    cp "$CFG_ENV" "$tmp_env"
+    "$CLI" dump_fsus "$src" | while IFS='=' read -r k v; do
+        [ -z "$k" ] && continue
+        grep -v "^${k}=" "$tmp_env" > "$tmp_env.2" 2>/dev/null || true
+        printf '%s=%s\n' "$k" "$v" >> "$tmp_env.2"
+        mv "$tmp_env.2" "$tmp_env"
+    done
+    mv "$tmp_env" "$CFG_ENV"
+    env_to_json > "$CFG_JSON"
+    echo "OK"
+}
+
+cmd_save_config() {
+    # Reads base64-encoded JSON ($1) and base64-encoded ENV ($2)
+    b64_json="$1"
+    b64_env="$2"
+    [ -n "$b64_json" ] && [ -n "$b64_env" ] || { echo "missing args" >&2; return 1; }
+    printf '%s' "$b64_json" | base64 -d > "$CFG_JSON.tmp" && mv "$CFG_JSON.tmp" "$CFG_JSON"
+    printf '%s' "$b64_env" | base64 -d > "$CFG_ENV.tmp" && mv "$CFG_ENV.tmp" "$CFG_ENV"
+    echo "OK"
+}
+
+cmd_backup_list() {
+    printf '['
+    first=1
+    for dir in "$BACKUP_DIR" "$CFG_DIR/backups" "/data/adb/ksu"; do
+        [ -d "$dir" ] || continue
+        for f in "$dir"/susfs_backup_*.json "$dir"/susfs_config; do
+            [ -f "$f" ] || continue
+            [ "$first" -eq 0 ] && printf ','
+            printf '"%s"' "$(json_escape "$f")"
+            first=0
+        done
+    done
+    printf ']\n'
+}
+
+case "$1" in
+    init-config)
+        init_default_config
+        ;;
+    status)
+        cmd_status
+        ;;
+    config-get)
+        init_default_config
+        cat "$CFG_JSON"
+        ;;
+    save-config)
+        cmd_save_config "$2" "$3"
+        ;;
+    apply)
+        apply_live_all
+        ;;
+    apply-stage)
+        apply_stage "$2"
+        ;;
+    kstat-update)
+        "$CLI" update_sus_kstat "$2"
+        ;;
+    list-apps)
+        cmd_list_apps
+        ;;
+    import-fsus)
+        cmd_import_fsus "$2"
+        ;;
+    backup-list)
+        cmd_backup_list
+        ;;
+    backup-write)
+        # $2 = target file path, $3 = base64 JSON content
+        mkdir -p "$(dirname "$2")" 2>/dev/null
+        printf '%s' "$3" | base64 -d > "$2" && echo "OK:$2"
+        ;;
+    file-read-b64)
+        [ -r "$2" ] && base64 "$2" | tr -d '\n'
+        ;;
+    reset)
+        rm -f "$CFG_JSON" "$CFG_ENV"
+        init_default_config
+        kpm_is_loaded && "$CLI" clear_all >/dev/null 2>&1
+        echo "OK"
+        ;;
+    *)
+        echo "Usage: susfs_ctl {status|config-get|save-config|apply|apply-stage|kstat-update|list-apps|import-fsus|backup-list|backup-write|file-read-b64|reset}" >&2
+        exit 2
+        ;;
+esac

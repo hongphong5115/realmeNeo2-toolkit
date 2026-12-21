@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="miuix">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>SuSFS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">
+      <span id="app-title">SuSFS</span>
+      <span class="topbar-badge" id="ver-badge">v2.4.0</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="pill-btn" id="btn-theme" title="Switch UI Theme">Miuix</button>
+      <button class="pill-btn" id="btn-lang" title="Switch Language">EN</button>
+      <button class="pill-btn" id="btn-refresh" title="Refresh">↻</button>
+    </div>
+  </header>
+
+  <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+
+  <main class="container">
+    <div id="kpm-warning" class="banner danger" style="display:none;"></div>
+
+    <div class="card flush">
+      <div class="dropdown-row">
+        <label for="tab-select" id="tab-select-label">SuSFS Configuration</label>
+        <select class="select" id="tab-select"></select>
+      </div>
+    </div>
+
+    <div id="tab-content" style="display:flex;flex-direction:column;gap:12px;"></div>
+  </main>
+
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" id="modal-box"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
