@@ -62,25 +62,24 @@ static struct open_redir_entry g_redirs[MAX_OPEN_REDIRECTS];
 static int g_redir_count = 0;
 static void *g_redir_tasks[MAX_REDIR_TASKS] = { NULL };
 
-#define NUM_PATH_HOOKS 15
+#define NUM_PATH_HOOKS 14
 static void *g_hooks[NUM_PATH_HOOKS] = { NULL };
 static int g_hooked[NUM_PATH_HOOKS] = { 0 };
 static const char *g_syms[NUM_PATH_HOOKS] = {
     "do_sys_open",                   /* 0 */
     "vfs_statx",                     /* 1 */
-    "__arm64_sys_faccessat",         /* 2 */
-    "__arm64_sys_readlinkat",        /* 3 */
-    "filldir64",                     /* 4 */
-    "filldir",                       /* 5 */
-    "compat_filldir",                /* 6 */
-    "compat_fillonedir",             /* 7 */
-    "inode_permission",              /* 8 */
-    "__arm64_sys_inotify_add_watch", /* 9 */
-    "inotify_show_fdinfo",           /* 10 */
-    "inode_permission2",             /* 11 (OPLUS/Android 4.19 VFS entry) */
-    "do_filp_open",                  /* 12 (inode-level open_redirect: rel + symlink) */
-    "d_instantiate",                 /* 13 (realtime sus_path_loop new-file stamping) */
-    "d_instantiate_new",             /* 14 (F2FS/ext4 brand-new file creation path) */
+    "__arm64_sys_readlinkat",        /* 2 */
+    "filldir64",                     /* 3 */
+    "filldir",                       /* 4 */
+    "compat_filldir",                /* 5 */
+    "compat_fillonedir",             /* 6 */
+    "inode_permission",              /* 7 */
+    "__arm64_sys_inotify_add_watch", /* 8 */
+    "inotify_show_fdinfo",           /* 9 */
+    "inode_permission2",             /* 10 (OPLUS/Android 4.19 VFS entry; covers faccessat too with 0 syscall timing overhead) */
+    "do_filp_open",                  /* 11 (inode-level open_redirect: rel + symlink) */
+    "d_instantiate",                 /* 12 (realtime sus_path_loop new-file stamping) */
+    "d_instantiate_new",             /* 13 (F2FS/ext4 brand-new file creation path) */
 };
 
 static inline void *path_current_task(void)
@@ -930,19 +929,19 @@ int feat_sus_path_init(void)
             err = hook_wrap4(g_hooks[i], before_do_sys_open, NULL, NULL);
         else if (i == 1)
             err = hook_wrap5(g_hooks[i], before_vfs_statx, NULL, NULL);
-        else if (i == 2 || i == 3 || i == 9)
+        else if (i == 2 || i == 8)
             err = hook_wrap1(g_hooks[i], before_sys_path_arg1, NULL, NULL);
-        else if (i >= 4 && i <= 7)
+        else if (i >= 3 && i <= 6)
             err = hook_wrap6(g_hooks[i], before_filldir_common, NULL, NULL);
-        else if (i == 8)
+        else if (i == 7)
             err = hook_wrap2(g_hooks[i], before_inode_permission, NULL, NULL);
-        else if (i == 10)
+        else if (i == 9)
             err = hook_wrap2(g_hooks[i], before_inotify_show_fdinfo, after_inotify_show_fdinfo, NULL);
-        else if (i == 11)
+        else if (i == 10)
             err = hook_wrap3(g_hooks[i], before_inode_permission2, NULL, NULL);
-        else if (i == 12)
+        else if (i == 11)
             err = hook_wrap3(g_hooks[i], before_do_filp_open, after_do_filp_open, NULL);
-        else if (i == 13 || i == 14)
+        else if (i == 12 || i == 13)
             err = hook_wrap2(g_hooks[i], NULL, after_d_instantiate, NULL);
 
         if (err == HOOK_NO_ERR) {

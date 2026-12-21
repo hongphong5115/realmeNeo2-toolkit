@@ -59,17 +59,15 @@ static unsigned int g_custom_count = 0;
 static void *g_reboot_addr = NULL;
 static int g_reboot_hooked = 0;
 
-#define NUM_SE_HOOKS 7
+#define NUM_SE_HOOKS 5
 static void *g_se_addrs[NUM_SE_HOOKS] = { NULL };
 static int g_se_hooked[NUM_SE_HOOKS] = { 0 };
 static const char *g_se_syms[NUM_SE_HOOKS] = {
-    "security_context_to_sid",          /* 0: 5 args */
-    "security_context_to_sid_force",    /* 1: 4 args */
-    "security_context_to_sid_default",  /* 2: 6 args */
-    "security_setprocattr",             /* 3: 3 args (no overlap with APatch built-in selinux_setprocattr) */
-    "selinux_inode_setxattr",           /* 4: 5 args */
-    "selinux_status_update_policyload", /* 5: 2 args */
-    "security_read_policy",             /* 6: 3 args (blocks raw /sys/fs/selinux/policy dump for apps) */
+    "security_context_to_sid",          /* 0: 5 args (post-hook: constant-time vs invalid ctx) */
+    "security_context_to_sid_force",    /* 1: 4 args (post-hook) */
+    "security_context_to_sid_default",  /* 2: 6 args (post-hook) */
+    "selinux_status_update_policyload", /* 3: 2 args */
+    "security_read_policy",             /* 4: 3 args */
 };
 
 static inline int kptr_ok(const void *p)
@@ -160,49 +158,61 @@ static int should_block_ctx(const char *ctx, size_t len)
     return 0;
 }
 
+/*
+ * Post-hook filtering on security_context_to_sid*:
+ * Always lets the real policydb lookup execute so absent contexts (e.g. u:r:ksu:s0)
+ * and random invalid contexts follow the exact same code path with zero A/B timing skew.
+ * If the context actually resolved (ret == 0) and matches a root/framework label for a
+ * target app, clear *sid and convert the return value to -EINVAL.
+ */
+static void post_filter_ctx_to_sid(uint64_t *ret_ptr, uint64_t ctx_addr, uint64_t ctx_len, uint64_t sid_addr)
+{
+    if ((int)(*ret_ptr) != 0)
+        return;
+    if (should_block_ctx((const char *)ctx_addr, (size_t)ctx_len)) {
+        if (kptr_ok((void *)sid_addr))
+            *(uint32_t *)sid_addr = 0U;
+        *ret_ptr = (uint64_t)-SEHIDE_EINVAL;
+    }
+}
+
 /* security_context_to_sid(state, scontext, scontext_len, sid, gfp) */
 static void before_ctx_to_sid5(hook_fargs5_t *args, void *udata)
 {
-    if (should_block_ctx((const char *)args->arg1, (size_t)args->arg2)) {
-        args->skip_origin = 1;
-        args->ret = (uint64_t)-SEHIDE_EINVAL;
-    }
+    args->local.data0 = args->arg1;
+    args->local.data1 = args->arg2;
+    args->local.data2 = args->arg3;
+}
+
+static void after_ctx_to_sid5(hook_fargs5_t *args, void *udata)
+{
+    post_filter_ctx_to_sid(&args->ret, args->local.data0, args->local.data1, args->local.data2);
 }
 
 /* security_context_to_sid_force(state, scontext, scontext_len, sid) */
 static void before_ctx_to_sid4(hook_fargs4_t *args, void *udata)
 {
-    if (should_block_ctx((const char *)args->arg1, (size_t)args->arg2)) {
-        args->skip_origin = 1;
-        args->ret = (uint64_t)-SEHIDE_EINVAL;
-    }
+    args->local.data0 = args->arg1;
+    args->local.data1 = args->arg2;
+    args->local.data2 = args->arg3;
+}
+
+static void after_ctx_to_sid4(hook_fargs4_t *args, void *udata)
+{
+    post_filter_ctx_to_sid(&args->ret, args->local.data0, args->local.data1, args->local.data2);
 }
 
 /* security_context_to_sid_default(state, scontext, scontext_len, sid, def_sid, gfp) */
 static void before_ctx_to_sid6(hook_fargs6_t *args, void *udata)
 {
-    if (should_block_ctx((const char *)args->arg1, (size_t)args->arg2)) {
-        args->skip_origin = 1;
-        args->ret = (uint64_t)-SEHIDE_EINVAL;
-    }
+    args->local.data0 = args->arg1;
+    args->local.data1 = args->arg2;
+    args->local.data2 = args->arg3;
 }
 
-/* selinux_setprocattr(name, value, size) & sel_write_context/access(file, buf, size) */
-static void before_ctx_arg1_len2(hook_fargs3_t *args, void *udata)
+static void after_ctx_to_sid6(hook_fargs6_t *args, void *udata)
 {
-    if (should_block_ctx((const char *)args->arg1, (size_t)args->arg2)) {
-        args->skip_origin = 1;
-        args->ret = (uint64_t)-SEHIDE_EINVAL;
-    }
-}
-
-/* selinux_inode_setxattr(dentry, name, value, size, flags) */
-static void before_inode_setxattr(hook_fargs5_t *args, void *udata)
-{
-    if (should_block_ctx((const char *)args->arg2, (size_t)args->arg3)) {
-        args->skip_origin = 1;
-        args->ret = (uint64_t)-SEHIDE_EINVAL;
-    }
+    post_filter_ctx_to_sid(&args->ret, args->local.data0, args->local.data1, args->local.data2);
 }
 
 /* selinux_status_update_policyload(state, seqno) */
@@ -382,13 +392,11 @@ static long sehide_init(const char *args, const char *event, void *__user reserv
         if (!g_se_addrs[i])
             continue;
         switch (i) {
-        case 0: err = hook_wrap5(g_se_addrs[i], before_ctx_to_sid5, NULL, NULL); break;
-        case 1: err = hook_wrap4(g_se_addrs[i], before_ctx_to_sid4, NULL, NULL); break;
-        case 2: err = hook_wrap6(g_se_addrs[i], before_ctx_to_sid6, NULL, NULL); break;
-        case 3: err = hook_wrap3(g_se_addrs[i], before_ctx_arg1_len2, NULL, NULL); break;
-        case 4: err = hook_wrap5(g_se_addrs[i], before_inode_setxattr, NULL, NULL); break;
-        case 5: err = hook_wrap2(g_se_addrs[i], before_status_policyload, NULL, NULL); break;
-        case 6: err = hook_wrap3(g_se_addrs[i], before_read_policy, NULL, NULL); break;
+        case 0: err = hook_wrap5(g_se_addrs[i], before_ctx_to_sid5, after_ctx_to_sid5, NULL); break;
+        case 1: err = hook_wrap4(g_se_addrs[i], before_ctx_to_sid4, after_ctx_to_sid4, NULL); break;
+        case 2: err = hook_wrap6(g_se_addrs[i], before_ctx_to_sid6, after_ctx_to_sid6, NULL); break;
+        case 3: err = hook_wrap2(g_se_addrs[i], before_status_policyload, NULL, NULL); break;
+        case 4: err = hook_wrap3(g_se_addrs[i], before_read_policy, NULL, NULL); break;
         }
         if (err == HOOK_NO_ERR) {
             g_se_hooked[i] = 1;
