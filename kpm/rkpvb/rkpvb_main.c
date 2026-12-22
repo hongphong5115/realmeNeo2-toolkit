@@ -11,7 +11,7 @@
 #include "rkpvb_cbor.h"
 
 KPM_NAME("rkpvb");
-KPM_VERSION("1.0.0");
+KPM_VERSION("1.0.1");
 KPM_LICENSE("GPL v2");
 KPM_AUTHOR("Najip");
 KPM_DESCRIPTION("RKP green boot state via per-task hw breakpoint.");
@@ -936,7 +936,6 @@ static void inspect_and_arm_current(void)
 
     if (st != 'Y') {
         int m = 0;
-        sync_webui_apps(0);
         if (read_task_argv0(tsk, mm, argv0, sizeof(argv0))) {
             /* Android 13 USAP/Zygote sets comm right BEFORE overwriting argv[0]! */
             int is_preinit = (strcmp(argv0, "usap64") == 0 || strcmp(argv0, "usap32") == 0 ||
@@ -1035,9 +1034,11 @@ static void after_set_task_comm(hook_fargs3_t *args, void *udata)
     st = tracked_get(tgid, born, NULL);
 
     /*
-     * Android 13 USAP calls prctl(PR_SET_NAME, "ne.duckdetector") right BEFORE
-     * writing argv[0]. Recognize target comm tail immediately as 'U' so main
-     * thread + every spawned thread is armed from millisecond 0!
+     * STRICT ZERO-TOUCH ISOLATION:
+     * Only queue task_work when comm matches a target package tail (e.g.
+     * "ne.duckdetector") or the process is already tracked as 'U'/'Y'.
+     * Never inject task_work, filp_open, or access_process_vm into GMS,
+     * Play Store, or any non-target app!
      */
     cm = rkp_kptr_valid(buf) ? comm_looks_like_target(buf) : 0;
     if (cm > 0) {
@@ -1047,10 +1048,8 @@ static void after_set_task_comm(hook_fargs3_t *args, void *udata)
         return;
     }
 
-    if (st == 'N')
-        return;
-
-    queue_arm_tw(tsk);
+    if (st == 'Y' || st == 'U')
+        queue_arm_tw(tsk);
 }
 
 static void after_wake_up_new_task(hook_fargs1_t *args, void *udata)
@@ -1252,9 +1251,11 @@ static long rkpvb_init(const char *args, const char *event, void *__user reserve
     }
     g_wake_new_hooked = 1;
 
-    /* Hot-load support: sync WebUI picks and arm any already-running target apps */
+    /* Sync WebUI picks in root context (never from untrusted/GMS app task_work!) */
     if (!event || strcmp(event, "load-file") == 0)
         scan_running_targets();
+    else if (strcmp(event, "post-fs-data") == 0)
+        sync_webui_apps(1);
 
     RKPVB_DLOG("loaded cleanly (bp=%lx armed=%d)\n",
                __atomic_load_n(&g_last_bp_addr, __ATOMIC_RELAXED), g_armed_count);
