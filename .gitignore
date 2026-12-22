@@ -19,6 +19,8 @@ tools/kpm/
 # Python / temp / binary artifacts
 __pycache__/
 *.pyc
+*.o
+*.kpm
 *.log
 *.img
 *.zip
