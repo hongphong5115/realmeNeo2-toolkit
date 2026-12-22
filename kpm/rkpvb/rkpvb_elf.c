@@ -319,15 +319,18 @@ unsigned long rkpvb_resolve_bp_addr(void *task, void *mm)
     unsigned long found_va = 0;
 
     if (!rkp_kptr_valid(task) || !rkp_kptr_valid(mm) ||
-        !g_down_read_trylock || !g_up_read || !g_access_process_vm)
+        (!g_down_read && !g_down_read_trylock) || !g_up_read || !g_access_process_vm)
         return 0;
 
     memset(cands, 0, sizeof(cands));
 
     /* Snapshot matching VMAs under mmap_sem, then drop mmap_sem BEFORE access_process_vm */
     sem = (uint8_t *)mm + OFF_MM_MMAP_SEM;
-    if (!g_down_read_trylock(sem))
+    if (g_down_read) {
+        g_down_read(sem);
+    } else if (!g_down_read_trylock(sem)) {
         return 0;
+    }
 
     vma = rd_ptr(mm, OFF_MM_MMAP);
     while (rkp_kptr_valid(vma)) {

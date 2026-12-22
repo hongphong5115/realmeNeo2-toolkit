@@ -32,6 +32,7 @@ msleep_fn_t              g_msleep            = NULL;
 put_task_fn_t            g_put_task_struct   = NULL;
 get_task_mm_fn_t         g_get_task_mm       = NULL;
 mmput_fn_t               g_mmput             = NULL;
+down_read_fn_t           g_down_read         = NULL;
 down_read_trylock_fn_t   g_down_read_trylock = NULL;
 up_read_fn_t             g_up_read           = NULL;
 access_process_vm_fn_t   g_access_process_vm = NULL;
@@ -84,11 +85,12 @@ static int      g_vbfile_existed = -1;
 
 /* Separate tables so non-target apps can NEVER evict confirmed target processes! */
 struct tracked_proc {
-    int32_t  tgid;
-    char     state;
-    uint8_t  is_duck;
-    uint64_t born;
-    uint64_t last;
+    int32_t       tgid;
+    char          state;
+    uint8_t       is_duck;
+    uint64_t      born;
+    uint64_t      last;
+    unsigned long bp_va;
 };
 
 static rkp_lock_t g_tracked_lock = { 0 };
@@ -321,8 +323,42 @@ static void tracked_set(int32_t tgid, uint64_t born, char state, uint8_t is_duck
     arr[slot].born = born;
     arr[slot].state = state;
     arr[slot].is_duck = is_duck;
+    arr[slot].bp_va = 0;
     arr[slot].last = ++g_tracked_tick;
 out:
+    rkp_unlock_irqrestore(&g_tracked_lock, fl);
+}
+
+static unsigned long tracked_get_va(int32_t tgid, uint64_t born)
+{
+    uint64_t fl = rkp_lock_irqsave(&g_tracked_lock);
+    unsigned long va = 0;
+    int i;
+    for (i = 0; i < RKPVB_MAX_TRACKED; i++) {
+        if ((g_targets[i].state == 'Y' || g_targets[i].state == 'U') &&
+            g_targets[i].tgid == tgid && g_targets[i].born == born) {
+            va = g_targets[i].bp_va;
+            break;
+        }
+    }
+    rkp_unlock_irqrestore(&g_tracked_lock, fl);
+    return va;
+}
+
+static void tracked_set_va(int32_t tgid, uint64_t born, unsigned long va)
+{
+    uint64_t fl;
+    int i;
+    if (!va)
+        return;
+    fl = rkp_lock_irqsave(&g_tracked_lock);
+    for (i = 0; i < RKPVB_MAX_TRACKED; i++) {
+        if ((g_targets[i].state == 'Y' || g_targets[i].state == 'U') &&
+            g_targets[i].tgid == tgid && g_targets[i].born == born) {
+            g_targets[i].bp_va = va;
+            break;
+        }
+    }
     rkp_unlock_irqrestore(&g_tracked_lock, fl);
 }
 
@@ -820,6 +856,7 @@ static void arm_task_with_va(void *task, unsigned long bp_va)
     rkp_get_task(task);
 
     g_mutex_lock(g_armed_mutex);
+    reap_dead_locked();
     if (!__atomic_load_n(&g_shutting_down, __ATOMIC_ACQUIRE) && !task_is_armed_locked(task)) {
         for (i = 0; i < RKPVB_MAX_ARMED; i++) {
             if (!g_armed[i].used) {
@@ -884,6 +921,15 @@ static void inspect_and_arm_current(void)
     if (st == 'N')
         return;
 
+    /* Fast path: already-confirmed target with cached per-process VA -> zero mmap_sem! */
+    if (st == 'Y') {
+        va = tracked_get_va(tgid, born);
+        if (va) {
+            arm_task_with_va(tsk, va);
+            return;
+        }
+    }
+
     mm = g_get_task_mm(tsk);
     if (!rkp_kptr_valid(mm))
         return;
@@ -919,7 +965,12 @@ static void inspect_and_arm_current(void)
         }
     }
 
-    va = rkpvb_resolve_bp_addr(tsk, mm);
+    va = tracked_get_va(tgid, born);
+    if (!va) {
+        va = rkpvb_resolve_bp_addr(tsk, mm);
+        if (va)
+            tracked_set_va(tgid, born, va);
+    }
     g_mmput(mm);
     if (va) {
         if (newly_armed_proc)
@@ -1077,8 +1128,10 @@ static void scan_running_targets(void)
                     uint64_t born = rkp_proc_born(leader);
                     unsigned long va = rkpvb_resolve_bp_addr(leader, mm);
                     tracked_set(tgid, born, 'Y', (uint8_t)(m == 1 ? 1 : 0));
-                    if (va)
+                    if (va) {
+                        tracked_set_va(tgid, born, va);
                         arm_all_threads_of_task(leader, va);
+                    }
                 }
             }
             g_mmput(mm);
@@ -1145,6 +1198,7 @@ static long rkpvb_init(const char *args, const char *event, void *__user reserve
     g_put_task_struct   = (put_task_fn_t)kallsyms_lookup_name("__put_task_struct");
     g_get_task_mm       = (get_task_mm_fn_t)kallsyms_lookup_name("get_task_mm");
     g_mmput             = (mmput_fn_t)kallsyms_lookup_name("mmput");
+    g_down_read         = (down_read_fn_t)kallsyms_lookup_name("down_read");
     g_down_read_trylock = (down_read_trylock_fn_t)kallsyms_lookup_name("down_read_trylock");
     g_up_read           = (up_read_fn_t)kallsyms_lookup_name("up_read");
     g_access_process_vm = (access_process_vm_fn_t)kallsyms_lookup_name("access_process_vm");

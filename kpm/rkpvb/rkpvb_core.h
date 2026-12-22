@@ -20,7 +20,7 @@
 #define RKPVB_PKG_MAX        128
 #define RKPVB_MAX_TRACKED    32
 #define RKPVB_MAX_NONTARGET  64
-#define RKPVB_MAX_ARMED      512
+#define RKPVB_MAX_ARMED      1024
 #define RKPVB_AID_USER_OFF   100000U
 #define RKPVB_AID_APP_START  10000U
 #define RKPVB_AID_APP_END    19999U
@@ -115,6 +115,7 @@ typedef void (*msleep_fn_t)(unsigned int msecs);
 typedef void (*put_task_fn_t)(void *tsk);
 typedef void *(*get_task_mm_fn_t)(void *tsk);
 typedef void (*mmput_fn_t)(void *mm);
+typedef void (*down_read_fn_t)(void *sem);
 typedef int (*down_read_trylock_fn_t)(void *sem);
 typedef void (*up_read_fn_t)(void *sem);
 typedef int (*access_process_vm_fn_t)(void *tsk, unsigned long addr, void *buf, int len, unsigned int gup_flags);
@@ -141,6 +142,7 @@ extern msleep_fn_t              g_msleep;
 extern put_task_fn_t            g_put_task_struct;
 extern get_task_mm_fn_t         g_get_task_mm;
 extern mmput_fn_t               g_mmput;
+extern down_read_fn_t           g_down_read;
 extern down_read_trylock_fn_t   g_down_read_trylock;
 extern up_read_fn_t             g_up_read;
 extern access_process_vm_fn_t   g_access_process_vm;
