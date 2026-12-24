@@ -1,0 +1,6 @@
+id=soter_remover
+name=RMX3370 Systemless Soter Remover (NoMount)
+version=v1.0.0
+versionCode=100
+author=hongphong5115
+description=Systemless Soter removal via NoMount VFS (App, HAL, VINTF, native daemon stop) with zero resetprop
